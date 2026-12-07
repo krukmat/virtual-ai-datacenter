@@ -1,1 +1,29 @@
 # virtual-ai-datacenter
+
+Virtual AI Datacenter (VDC) coordina propuestas de parche para un proyecto. La integración prevista usa la API nativa de AI Horde para inferencia y el CI del proyecto para verificar los candidatos.
+
+## Estructura
+
+- `internal/contracts/` contiene los tipos internos del manifiesto, los estados y la propuesta de parche. Las pruebas `*_test.go` están junto a los tipos.
+- `docs/design/` recoge los contratos de arquitectura, el roadmap y las decisiones técnicas.
+- `go.mod` declara el módulo Go y la versión mínima. La base utiliza la biblioteca estándar.
+
+## Desarrollo local
+
+Instala Go 1.26 o posterior desde la [distribución oficial](https://go.dev/doc/install). La base se verificó con Go 1.26.5. Ejecuta los comandos desde la raíz del repositorio. Basta con Go instalado para compilar y probar la biblioteca.
+
+```sh
+go version
+go build ./...
+go test -count=1 -v ./...
+go vet ./...
+gofmt -l internal/contracts
+```
+
+`go build` comprueba la compilación de la biblioteca. `go test` descubre las pruebas de contrato y `gofmt -l` devuelve una lista vacía con los archivos formateados. Las pruebas son locales y no requieren credenciales ni servicios. Los comandos se pueden ejecutar sin resolución de módulos externos con `GOTOOLCHAIN=local` y `GOPROXY=off`.
+
+## Diseño
+
+- [Roadmap aprobado](docs/design/W1-T5-ARCHITECTURE-CLOSURE-AND-IMPLEMENTATION-PLAN.md)
+- [Decisión tecnológica y FODA](docs/design/W2-T1-TECHNOLOGY-DECISION.md)
+- [Base del framework y contratos de tipos](docs/design/W2-T1-FRAMEWORK-FOUNDATION.md)
