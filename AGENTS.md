@@ -14,4 +14,6 @@ Follow the surrounding code’s indentation and naming conventions. Use the proj
 
 ## Commits and Pull Requests
 
+Work and publish directly on `main` by default. Create a branch only when the operator explicitly requests one.
+
 Use a short, imperative commit subject, such as `Document local setup`. Keep each change focused. In the pull request, summarize the behavior change, link the relevant issue when one exists, and list the verification you ran. Include screenshots for visible interface changes and call out any setup steps reviewers need to reproduce the result.
