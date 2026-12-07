@@ -5,6 +5,7 @@ Virtual AI Datacenter (VDC) coordina propuestas de parche para un proyecto. La i
 ## Estructura
 
 - `internal/contracts/` contiene los tipos internos del manifiesto, los estados y la propuesta de parche. Las pruebas `*_test.go` están junto a los tipos.
+- `internal/horde/` contiene el adaptador productor de AI Horde y sus pruebas locales de contrato.
 - `docs/design/` recoge los contratos de arquitectura, el roadmap y las decisiones técnicas.
 - `go.mod` declara el módulo Go y la versión mínima. La base utiliza la biblioteca estándar.
 
@@ -17,7 +18,7 @@ go version
 go build ./...
 go test -count=1 -v ./...
 go vet ./...
-gofmt -l internal/contracts
+gofmt -l internal
 ```
 
 `go build` comprueba la compilación de la biblioteca. `go test` descubre las pruebas de contrato y `gofmt -l` devuelve una lista vacía con los archivos formateados. Las pruebas son locales y no requieren credenciales ni servicios. Los comandos se pueden ejecutar sin resolución de módulos externos con `GOTOOLCHAIN=local` y `GOPROXY=off`.
@@ -27,3 +28,4 @@ gofmt -l internal/contracts
 - [Roadmap aprobado](docs/design/W1-T5-ARCHITECTURE-CLOSURE-AND-IMPLEMENTATION-PLAN.md)
 - [Decisión tecnológica y FODA](docs/design/W2-T1-TECHNOLOGY-DECISION.md)
 - [Base del framework y contratos de tipos](docs/design/W2-T1-FRAMEWORK-FOUNDATION.md)
+- [Adaptador nativo de AI Horde y evidencias](docs/design/W2-T2-AI-HORDE-NATIVE-API-ADAPTER.md)
