@@ -2,6 +2,8 @@
 
 Fecha: 2026-12-07. Responsable de diseño y auditoría: ChatGPT. Implementación propuesta: Codex. Base revisada: `6298edabd8c62bf23af0d916c19bb4b1ae823f60`.
 
+La secuencia y la evidencia de ejecución se mantienen en el [roadmap de implementación](IMPLEMENTATION-ROADMAP.md).
+
 ## Decisión y alcance
 
 GO de cierre documental de W1 con [T1](W1-T1-DISTRIBUTED-TASK-CONTRACT.md), [T2](W1-T2-MODEL-CAPABILITY-ACCREDITATION.md), [T3](W1-T3-ASSIGNMENT-AND-RECOVERY.md) y [T4](W1-T4-INDEPENDENT-VALIDATION.md). NO_GO de activación operativa. [W0.T1](../audits/W0-T1-AI-HORDE-REUSABILITY-AUDIT.md) sigue siendo la base de reutilización. T2 concreta y sustituye solo la exigencia estadística universal de T1; T3 y T4 desarrollan sus reglas sin modificar el scope. No se aprueba un fork, proveedor alternativo automático, plataforma generalista independiente, nueva infraestructura ni entrenamiento distribuido. La primera unidad continúa siendo un parche de software acotado, verificable, contra base inmutable.

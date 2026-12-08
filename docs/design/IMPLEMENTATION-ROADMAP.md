@@ -15,21 +15,22 @@ Las flechas de dependencia de la tabla requieren que el predecesor pase su gate.
 | W4.T1-A · Prevalidación de propuestas | W1.T4, W2.T2 | Límites, base identificada, SHA-256 de los bytes y ámbito de las rutas declaradas, todo sin E/S. |
 | W2.T4 · Compatibilidad estática | W2.T2, W2.T3-A | Contrato fijo del adaptador comprobado con respuestas controladas y perfil de prueba. Gates de instancia real documentados. |
 | W3.T1-B1 · Confirmación local | W3.T1-A | Exclusión entre procesos, integridad, confirmación y recuperación probadas sobre filesystem local. |
-| W3.T1-B2 · Registros transaccionales | W3.T1-B1, W2.T2, W2.T3-A | Eventos, revisiones, concesiones e historial sobre el mecanismo comprobado. |
+| W3.T1-B2 · Eventos y revisiones | W3.T1-B1 | Identidad, deduplicación, vigencia e historial sobre el mecanismo comprobado. |
+| W3.T1-B3 · Concesiones | W3.T1-B2, W2.T2, W2.T3-A | Unicidad, generación, correlación, caducidad e invalidación transaccionales. |
 | W3.T2-A · Grafo de revisiones | W1.T3, W2.T1 | Identidad y aristas versionadas, detección de ciclos y cálculo determinista de dependientes. |
-| W2.T3-B · Registro durable | W2.T3-A, W3.T1-B2 | Perfiles y revocaciones sobreviven a reinicio y pueden comprobarse en la transacción de concesión. |
-| W3.T2-B · Snapshots e invalidación | W3.T1-B2, W3.T2-A | Fijar bytes y salidas aceptadas, deduplicar e invalidar revisiones dependientes en la versión de plan correcta. |
+| W2.T3-B · Registro durable | W2.T3-A, W3.T1-B3 | Perfiles y revocaciones sobreviven a reinicio y pueden comprobarse en la transacción de concesión. |
+| W3.T2-B · Snapshots e invalidación | W3.T1-B3, W3.T2-A | Fijar bytes y salidas aceptadas, deduplicar e invalidar revisiones dependientes en la versión de plan correcta. |
 | W3.T3 · Admisión | W2.T3-B, W3.T2-B | Reglas de clase, perfil, perímetro, contexto, plazo y presupuesto. Los rechazos producen cero envíos. |
 | W3.T4 · Despacho y recuperación | W2.T4, W3.T3 | Reconciliar bajo concesión y retención comprobables. Carreras y resultados tardíos quedan excluidos en pruebas locales. |
 | W4.T1-B · Staging | W4.T1-A, W3.T4 | Referencia inmutable al candidato identificado y vigente, con límites y perímetro de almacenamiento. |
 | W4.T2 · Validación CI | W4.T1-B, CI y receta del proyecto | Identidad y atestación comprobables, receta fijada y aislamiento efectivo antes de ejecutar código. |
-| W4.T3 · Publicación | W4.T2, W3.T1-B2 | Publicación única y vigente, con evidencia autenticada y gate de composición. |
+| W4.T3 · Publicación | W4.T2, W3.T1-B3 | Publicación única y vigente, con evidencia autenticada y gate de composición. |
 | W4.T4 · Auditoría | W4.T3 | Seguridad, contratos y trazabilidad contrastados con evidencia de implementación. |
 | W5.T1 · Certificación funcional | W4.T4, entorno autorizado | Flujo integrado con evidencia de seguridad, recuperación y aceptación. |
 | W5.T2 · Activación | W5.T1, perfil, instancia, pool, CI y autorización | Evidencia operativa de todos los gates. |
 | W5.T3 · Evaluación operativa | W5.T2, datos de trabajo ordinario autorizado | Calidad, plazo y coste por cambio integrado. |
 
-La oleada inicial ocupa las tres líneas solicitadas. El grafo puro W3.T2-A queda en la siguiente oleada por capacidad de revisión e integración. W3.T1-A solo consume contratos de diseño. W4.T1-A trabaja con tipos existentes y deja la comprobación de efectos Git para CI. W3.T1-B2 y W2.T4 son consumidores del contrato W2.T3-A. El primero persiste la referencia de perfil y el segundo verifica el adaptador con datos controlados. La transacción de admisión sí exige el registro durable. Así se elimina la dependencia de orden entre W2 completo y la base de persistencia, manteniendo el cierre de cada gate funcional.
+La oleada inicial ocupa las tres líneas solicitadas. El grafo puro W3.T2-A queda en la siguiente oleada por capacidad de revisión e integración. W3.T1-A solo consume contratos de diseño. W4.T1-A trabaja con tipos existentes y deja la comprobación de efectos Git para CI. W3.T1-B3 y W2.T4 son consumidores del contrato W2.T3-A. El primero persiste la referencia de perfil y el segundo verifica el adaptador con datos controlados. La transacción de admisión sí exige el registro durable. Así se elimina la dependencia de orden entre W2 completo y la base de persistencia, manteniendo el cierre de cada gate funcional.
 
 ## Oleadas y propiedad
 
@@ -37,16 +38,19 @@ La oleada inicial ocupa las tres líneas solicitadas. El grafo puro W3.T2-A qued
 | --- | --- | --- |
 | 1 | W2.T3-A · W3.T1-A · W4.T1-A | Pruebas de perfiles y artefactos, comprobación del diseño contra W1 y suite local. |
 | 2 | W2.T4 · W3.T1-B1 · W3.T2-A | Certificación de transporte, recuperación del archivo y pruebas del grafo. |
-| 3 | W3.T1-B2 | Invariantes de dominio y evidencia durable en una transacción. |
-| 4 | W2.T3-B · W3.T2-B | Integración de la única transacción compartida antes de comenzar admisión. |
-| 5 | W3.T3 | Filtros en la versión vigente del plan, con rechazos antes del transporte. |
-| 6 | W3.T4 | Recuperación y exclusión de resultados vencidos con transporte controlado. |
-| 7 | W4.T1-B | Staging y comprobación de referencia, ámbito y vigencia. |
-| 8–13 | W4.T2 → W4.T3 → W4.T4 → W5.T1 → W5.T2 → W5.T3 | Reapertura individual con evidencia del consumidor y autorización en los gates que la exigen. |
+| 3 | W3.T1-B2 | Eventos y revisiones coherentes después de reabrir el estado. |
+| 4 | W3.T1-B3 | Concesión, presupuesto, caducidad e historial en la misma transacción. |
+| 5 | W2.T3-B · W3.T2-B | Integración de perfiles y snapshots antes de comenzar admisión. |
+| 6 | W3.T3 | Filtros en la versión vigente del plan, con rechazos antes del transporte. |
+| 7 | W3.T4 | Recuperación y exclusión de resultados vencidos con transporte controlado. |
+| 8 | W4.T1-B | Staging y comprobación de referencia, ámbito y vigencia. |
+| 9–14 | W4.T2 → W4.T3 → W4.T4 → W5.T1 → W5.T2 → W5.T3 | Reapertura individual con evidencia del consumidor y autorización en los gates que la exigen. |
 
 En la oleada 1, perfiles tiene `internal/profiles/`, persistencia tiene su documento de diseño y artefactos tiene `internal/artifacts/`. Integración es titular de `internal/contracts/patch.go`, `internal/horde/proposal.go`, README y este roadmap. Congelación inicial: referencias explícitas de perfil, vigencia y revocación sin selección implícita, SHA-256 y bytes exactos, base Git inmutable, allowlist de rutas exactas y protección de subárbol por segmentos. La comprobación léxica de rutas se comparte sin alterar la interpretación del adaptador. La integración central revisa contratos y archivos, ejecuta las pruebas y publica en `main` sin ramas auxiliares.
 
-El paralelismo inicial compensa porque las tres líneas tienen entradas fijas y editan archivos disjuntos. Los agentes parten de encargos acotados, hacen pruebas focalizadas y entregan a una única verificación integrada. Las dos líneas propuestas para la oleada 4 requieren asignar por separado las operaciones de perfiles y snapshots antes de editar el almacén. Cualquier cambio de esquema común se integra de forma serial. El umbral para abrir cada subtarea es una estimación de ejecución **estrictamente superior al 85 %**, con evidencia previa verificable. NE bloquea la ejecución hasta replantear o probar el supuesto de mayor riesgo. Las pruebas aprobadas se contabilizan como evidencia de aceptación, frente a la estimación previa que abre el trabajo.
+El paralelismo inicial compensa porque las tres líneas tienen entradas fijas y editan archivos disjuntos. Los agentes parten de encargos acotados, hacen pruebas focalizadas y entregan a una única verificación integrada. Las dos líneas propuestas para la oleada 5 requieren asignar por separado las operaciones de perfiles y snapshots antes de editar el almacén. Cualquier cambio de esquema común se integra de forma serial. El umbral para abrir cada subtarea es una estimación de ejecución **estrictamente superior al 85 %**, con evidencia previa verificable. NE bloquea la ejecución hasta replantear o probar el supuesto de mayor riesgo. Las pruebas aprobadas se contabilizan como evidencia de aceptación, frente a la estimación previa que abre el trabajo.
+
+En la oleada 2, persistencia tiene `internal/store/`, grafo tiene `internal/plans/` e integración conserva `internal/horde/compatibility_test.go`, la certificación y el roadmap. El contrato físico es privado, con un único escritor por directorio y confirmación de estado íntegro antes de efectos. El grafo recibe un conjunto cerrado de revisiones de un proyecto, usa aristas por revisión y ordena primero las dependencias. El orden, las consultas transitivas y el conflicto de contención son deterministas.
 
 ## Evidencia y progreso
 
@@ -58,9 +62,19 @@ Proyecto base `████████░░░░░░░░░░░░░ 8
 | W3.T1-A | 93 %. Reglas de concesión fijadas y primitivas de Go verificadas en la distribución instalada. | Revisión de invariantes, orden de confirmación, recuperación y límites de soporte. [Diseño transaccional](W3-T1-TRANSACTIONAL-PERSISTENCE.md) |
 | W4.T1-A | 94 %. `PatchProposal`, `GitBase` y `ChangeScope` versionados, predicado de rutas disponible y validación determinista. | `go test -count=1 ./internal/artifacts`. Límites de bytes y archivos, hash exacto, rutas y base. |
 
-Oleada 1 `███ 3/3` · W2.T3 `█░ 1/2` · W3.T1 `█░░ 1/3` · W4.T1 `█░ 1/2`. La suite `GOTOOLCHAIN=local GOPROXY=off go test -race -count=1 ./...` pasó en los cuatro paquetes con Go 1.26.5 en Darwin ARM64. También pasaron `go build ./...`, `go vet ./...`, `go mod tidy -diff`, formato y revisión de espacios. `go list -m all` mostró solo el módulo local. El proyecto queda en `████████░░░░░░░░░░░░░ 8/21` tareas originales cerradas.
+Oleada 1 `███ 3/3` · W2.T3 `█░ 1/2` · W3.T1 `█░░░ 1/4` · W4.T1 `█░ 1/2`. La suite `GOTOOLCHAIN=local GOPROXY=off go test -race -count=1 ./...` pasó en los cuatro paquetes con Go 1.26.5 en Darwin ARM64. También pasaron `go build ./...`, `go vet ./...`, `go mod tidy -diff`, formato y revisión de espacios. `go list -m all` mostró solo el módulo local. El proyecto queda en `████████░░░░░░░░░░░░░ 8/21` tareas originales cerradas.
 
 La revisión de integración separó W3.T1-B1 de W3.T1-B2. La aceptación del filesystem precede al diseño de los cambios de estado que dependen de él. El host verificable para la siguiente oleada es Darwin ARM64 con APFS local. Acreditar Linux en ejecución o durabilidad ante pérdida de energía requiere evidencia propia.
+
+| Oleada 2 · Subtarea | Confianza previa y fundamento | Evidencia verificable |
+| --- | --- | --- |
+| W2.T4 | 95 %. Referencia upstream fijada, fixture de contrato existente y tipos compatibles con límites y allowlist explícitos. | `TestProfileRequestCompatibility` y suite Horde. [Certificación estática](W2-T4-HORDE-COMPATIBILITY.md) |
+| W3.T1-B1 | 94 % en Darwin/APFS local. Volumen APFS de pruebas confirmado con `df` y `mount`, primitivas inspeccionadas en Go 1.26.5 y pruebas multiproceso con `os/exec`. | Pruebas focales del archivo y recuperación. [Diseño y límites](W3-T1-TRANSACTIONAL-PERSISTENCE.md) |
+| W3.T2-A | 94 %. Identidades tipadas y algoritmo acotado a aristas versionadas sin almacenamiento. | `go test -count=1 ./internal/plans`. Orden topológico, invalidación transitiva, ciclos, referencias ausentes y copias. |
+
+Oleada 2 `███ 3/3` · W2.T4 `█ 1/1` · W3.T1 `██░░ 2/4` · W3.T2 `█░ 1/2` · Proyecto `█████████░░░░░░░░░░░░ 9/21`. El mecanismo físico pasó pruebas locales de contención y caída en dos procesos, reapertura, integridad, estado ausente y confirmación del directorio. La suite `GOTOOLCHAIN=local GOPROXY=off go test -race -count=1 -timeout=90s ./...` pasó en los seis paquetes. Pasaron `go build`, `go vet`, formato, comprobaciones Git, módulos y compilación cruzada para Linux y Windows AMD64. Solo se ejecutaron pruebas del almacén en APFS local, Darwin ARM64.
+
+La integración fijó un error de contención no bloqueante y un marcador exclusivo de inicialización. Se abre primero el gate de identidad e historia para eventos y revisiones (W3.T1-B2). La transición de concesión (W3.T1-B3) consumirá ese estado y necesita su propia verificación de generación, snapshot, límites y correlación.
 
 ## FODA
 

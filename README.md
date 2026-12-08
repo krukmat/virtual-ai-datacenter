@@ -8,6 +8,8 @@ Virtual AI Datacenter (VDC) coordina propuestas de parche para un proyecto. La i
 - `internal/horde/` contiene el adaptador productor de AI Horde y sus pruebas locales de contrato.
 - `internal/profiles/` comprueba perfiles aprobados, su vigencia y sus revocaciones, y representa observaciones declaradas.
 - `internal/artifacts/` comprueba el contenido y las rutas declaradas antes de staging.
+- `internal/plans/` calcula el orden de las revisiones y sus dependientes transitivos.
+- `internal/store/` implementa el mecanismo local de confirmación y recuperación del archivo de estado.
 - `docs/design/` recoge los contratos de arquitectura, el roadmap y las decisiones técnicas.
 - `go.mod` declara el módulo Go y la versión mínima. La base utiliza la biblioteca estándar.
 
