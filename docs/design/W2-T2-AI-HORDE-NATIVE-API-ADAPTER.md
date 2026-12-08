@@ -18,6 +18,8 @@ El coordinador debe conservar antes del primer POST los bytes que entrega `Prepa
 
 `PatchProposal` exige exactamente `patch` y `files`, tipos correctos, Unicode válido, un único objeto y rutas relativas únicas en sintaxis portable. El adaptador comprueba el límite de bytes del diff fijado por el llamador y reconoce la cabecera y el inicio de un hunk unificado. El cliente aplica un límite de 16 MiB al cuerpo HTTP de respuesta. La validación completa del diff, su ámbito, su correspondencia con los archivos declarados y su aplicación a la base pertenecen al CI aislado. [Contrato de validación](W1-T4-INDEPENDENT-VALIDATION.md)
 
+`NewClient` exige HTTPS para instancias externas. La excepción HTTP de pruebas admite IP literales de loopback, como `127.0.0.1` y `[::1]`, mediante una comprobación local sin DNS.
+
 ## Evidencias reproducibles
 
 Desde la raíz, con Go 1.26.5 en macOS ARM64. Los comandos de Go se ejecutaron con `GOTOOLCHAIN=local` y `GOPROXY=off`.
@@ -25,6 +27,7 @@ Desde la raíz, con Go 1.26.5 en macOS ARM64. Los comandos de Go se ejecutaron c
 | Evidencia | Resultado |
 | --- | --- |
 | `go test -count=1 ./...` | PASS. Pruebas de contrato con HTTP en loopback o transporte sustituido. |
+| `TestNewClientTransportPolicy` | HTTPS externo, excepción HTTP de loopback IPv4 e IPv6 y rechazo de HTTP en nombres y direcciones ajenas a loopback. |
 | `TestNativeChatLifecycle` y `TestSubmitRecoversAfterUncertainResponse` | Rutas y cabeceras nativas, esquema exacto, 202/200, replay tras respuesta truncada, mismo cuerpo y correlación, consulta y snapshot anterior a cancelar. |
 | `TestHTTPFailuresExposeStatusAndReturnCode`, `TestCancelledContextAndRedirect` y `TestRejectMismatchedCorrelationBeforeHTTP` | Refusos nativos, 404, 429 y 5xx, cancelación de contexto, protección contra redirecciones y rechazo local de referencias incompatibles. |
 | `TestPrepareRejectsUnsupportedRequests`, `TestStatusRequiresAnEligibleCompleteGeneration` y `TestStrictPatchProposal` | Validación de entrada, ajustes, fallos y generaciones incompatibles, campos ausentes, desconocidos o duplicados, Unicode, datos posteriores, límite del diff y rutas. |

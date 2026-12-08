@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -32,13 +33,17 @@ type Client struct {
 }
 
 // NewClient accepts the instance origin and the stable account ID associated with
-// the key. It uses a 30-second timeout when no HTTP client is supplied.
+// the key. HTTPS is required except for literal loopback IPs used for local tests.
+// It uses a 30-second timeout when no HTTP client is supplied.
 func NewClient(origin, accountID, apiKey string, httpClient *http.Client) (*Client, error) {
 	u, err := url.Parse(origin)
 	if err != nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") ||
 		u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" ||
 		(u.EscapedPath() != "" && u.EscapedPath() != "/") {
 		return nil, errors.New("Horde instance must be an HTTP(S) origin")
+	}
+	if u.Scheme == "http" && !net.ParseIP(u.Hostname()).IsLoopback() {
+		return nil, errors.New("Horde requires HTTPS outside loopback IP addresses")
 	}
 	if strings.TrimSpace(accountID) == "" || strings.TrimSpace(apiKey) == "" ||
 		strings.ContainsAny(apiKey, "\r\n") {

@@ -42,6 +42,36 @@ func testClient(t *testing.T, origin, account string, httpClient *http.Client) *
 	return client
 }
 
+func TestNewClientTransportPolicy(t *testing.T) {
+	for _, tt := range []struct {
+		origin string
+		allow  bool
+	}{
+		{"https://instance.invalid", true},
+		{"http://127.0.0.1:8080", true},
+		{"http://127.0.0.2", true},
+		{"http://[::1]:8080", true},
+		{"http://[::ffff:127.0.0.1]", true},
+		{"http://instance.invalid", false},
+		{"http://localhost", false},
+		{"http://127.0.0.1.instance.invalid", false},
+		{"http://192.168.1.1", false},
+		{"http://[2001:db8::1]", false},
+		{"http://0.0.0.0", false},
+		{"http://[::]", false},
+	} {
+		t.Run(tt.origin, func(t *testing.T) {
+			client, err := NewClient(tt.origin, "account", "fixture-key", forbiddenHTTP(t))
+			if tt.allow && (client == nil || err != nil) {
+				t.Fatalf("valid origin rejected: %v", err)
+			}
+			if !tt.allow && (client != nil || err == nil) {
+				t.Fatal("invalid origin accepted")
+			}
+		})
+	}
+}
+
 func prepare(t *testing.T, client *Client, request Request) PreparedRequest {
 	t.Helper()
 	prepared, err := client.Prepare(request)
