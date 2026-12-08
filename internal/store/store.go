@@ -1,0 +1,181 @@
+package store
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/krukmat/virtual-ai-datacenter/internal/contracts"
+)
+
+var (
+	ErrBusy             = errDiskStoreBusy
+	ErrCommitUncertain  = errDiskStoreUncertain
+	ErrInvalidState     = errDiskStoreCorrupt
+	ErrInvalidInput     = errors.New("invalid coordinator storage input")
+	ErrIdentityConflict = errors.New("record identity already has different content")
+	ErrEventNotFound    = errors.New("event does not exist")
+	ErrRevisionNotFound = errors.New("task revision does not exist")
+	ErrStaleRevision    = errors.New("revision ordinal precedes the current revision")
+)
+
+const stateSchemaVersion = 1
+
+// Store holds the coordinator state in a dedicated local directory.
+type Store struct {
+	disk *diskStore
+}
+
+type storeState struct {
+	Version  uint16                                `json:"version"`
+	Projects map[contracts.ProjectID]*projectState `json:"projects"`
+}
+
+type projectState struct {
+	Events  map[contracts.EventID]EventRecord `json:"events"`
+	Tasks   map[contracts.TaskID]*taskState   `json:"tasks"`
+	History []HistoryEntry                    `json:"history"`
+}
+
+type taskState struct {
+	Current   contracts.Revision                    `json:"current"`
+	Revisions map[contracts.Revision]RevisionRecord `json:"revisions"`
+}
+
+// Initialize claims a new empty directory and writes the initial state.
+func Initialize(dir string) (*Store, error) {
+	payload, err := json.Marshal(storeState{
+		Version:  stateSchemaVersion,
+		Projects: map[contracts.ProjectID]*projectState{},
+	})
+	if err != nil {
+		return nil, err
+	}
+	disk, err := initializeDiskStore(dir, payload)
+	if err != nil {
+		return nil, err
+	}
+	return &Store{disk: disk}, nil
+}
+
+// Open verifies an existing store and its state before allowing further access.
+func Open(dir string) (*Store, error) {
+	disk, err := openDiskStore(dir)
+	if err != nil {
+		return nil, err
+	}
+	store := &Store{disk: disk}
+	if _, err := store.readState(); err != nil {
+		return nil, err
+	}
+	return store, nil
+}
+
+func (s *Store) readState() (*storeState, error) {
+	payload, err := s.disk.read()
+	if err != nil {
+		return nil, err
+	}
+	return decodeState(payload)
+}
+
+func (s *Store) updateState(change func(*storeState) bool) error {
+	return s.disk.update(func(payload []byte) ([]byte, error) {
+		state, err := decodeState(payload)
+		if err != nil {
+			return nil, err
+		}
+		if !change(state) {
+			return nil, nil
+		}
+		return json.Marshal(state)
+	})
+}
+
+func decodeState(payload []byte) (*storeState, error) {
+	decoder := json.NewDecoder(bytes.NewReader(payload))
+	decoder.DisallowUnknownFields()
+	var state storeState
+	if err := decoder.Decode(&state); err != nil {
+		return nil, fmt.Errorf("%w: decode records: %v", ErrInvalidState, err)
+	}
+	if decoder.Decode(new(json.RawMessage)) != io.EOF {
+		return nil, fmt.Errorf("%w: extra data after records", ErrInvalidState)
+	}
+	if state.Version != stateSchemaVersion || state.Projects == nil {
+		return nil, fmt.Errorf("%w: unsupported record format", ErrInvalidState)
+	}
+	for projectID, project := range state.Projects {
+		if !validProject(projectID, project) {
+			return nil, fmt.Errorf("%w: inconsistent project records", ErrInvalidState)
+		}
+	}
+	return &state, nil
+}
+
+func validProject(projectID contracts.ProjectID, project *projectState) bool {
+	if !validID(string(projectID)) || project == nil || len(project.Events) == 0 ||
+		project.Tasks == nil || len(project.History) == 0 {
+		return false
+	}
+	for eventID, event := range project.Events {
+		if !validID(string(eventID)) || event.ProjectID != projectID || event.EventID != eventID {
+			return false
+		}
+	}
+	for taskID, task := range project.Tasks {
+		if !validTask(projectID, taskID, task, project.Events) {
+			return false
+		}
+	}
+	for _, entry := range project.History {
+		if entry.ProjectID != projectID || entry.At.IsZero() || entry.At.Location() != time.UTC || !validID(entry.Actor) {
+			return false
+		}
+		if _, ok := project.Events[entry.EventID]; !ok {
+			return false
+		}
+		switch entry.Cause {
+		case EventRecorded, EventConflict:
+			if entry.TaskID != "" || entry.Revision != 0 {
+				return false
+			}
+		case RevisionRecorded, RevisionConflict, RevisionObsoleted:
+			task := project.Tasks[entry.TaskID]
+			if task == nil || task.Revisions[entry.Revision].Manifest.EventID != entry.EventID {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func validTask(projectID contracts.ProjectID, taskID contracts.TaskID, task *taskState, events map[contracts.EventID]EventRecord) bool {
+	if task == nil || task.Current == 0 || task.Revisions[task.Current].State != contracts.Received {
+		return false
+	}
+	for ordinal, record := range task.Revisions {
+		if record.Manifest.Task != (contracts.TaskRevision{ProjectID: projectID, TaskID: taskID, Revision: ordinal}) ||
+			!validManifestIdentity(record.Manifest) || ordinal > task.Current {
+			return false
+		}
+		if _, ok := events[record.Manifest.EventID]; !ok {
+			return false
+		}
+		if ordinal < task.Current && record.State != contracts.Obsolete {
+			return false
+		}
+	}
+	return true
+}
+
+func validID(value string) bool {
+	return value != "" && strings.TrimSpace(value) == value && utf8.ValidString(value)
+}
