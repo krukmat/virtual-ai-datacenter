@@ -140,7 +140,7 @@ func (h *leaseHistory) observe(entry HistoryEntry, record RevisionRecord, lease 
 			return false
 		}
 		if (entry.Cause == LeaseExpired && entry.At.Before(lease.ExpiresAt)) ||
-			((entry.Cause == LeaseCompleted || entry.Cause == LeaseFailed) && !entry.At.Before(lease.ExpiresAt)) ||
+			((entry.Cause == LeaseCompleted || entry.Cause == LeaseFailed || entry.Cause == LeaseUncertain) && !entry.At.Before(lease.ExpiresAt)) ||
 			(entry.Cause == LeaseCompleted && !h.bound) {
 			return false
 		}

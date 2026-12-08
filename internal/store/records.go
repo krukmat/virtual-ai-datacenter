@@ -41,6 +41,7 @@ const (
 	LeaseFailed          HistoryCause = "lease_failed"
 	LeaseExpired         HistoryCause = "lease_expired"
 	LeaseCanceled        HistoryCause = "lease_canceled"
+	LeaseUncertain       HistoryCause = "lease_uncertain"
 )
 
 // HistoryEntry records a committed observation in project order.

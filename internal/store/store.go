@@ -90,7 +90,11 @@ func (s *Store) readState() (*storeState, error) {
 }
 
 func (s *Store) updateState(change func(*storeState) bool) error {
-	return s.disk.update(func(payload []byte) ([]byte, error) {
+	return s.changeState(s.disk.update, change)
+}
+
+func (s *Store) changeState(update func(func([]byte) ([]byte, error)) error, change func(*storeState) bool) error {
+	return update(func(payload []byte) ([]byte, error) {
 		state, err := decodeState(payload)
 		if err != nil {
 			return nil, err

@@ -92,6 +92,24 @@ func (r PreparedRequest) Context() ([]Message, int) {
 	return wire.Messages, wire.Horde.MaxContextLength
 }
 
+// RestorePrepared restores the exact frozen request for this instance and
+// account. A body that cannot be reproduced by Prepare is ineligible for replay.
+func (c *Client) RestorePrepared(body string, metadata PreparedMetadata) (PreparedRequest, error) {
+	if metadata.Destination != c.destination || !metadata.MatchesBody(body) {
+		return PreparedRequest{}, ErrCorrelation
+	}
+	messages, context := (PreparedRequest{body: body}).Context()
+	prepared, err := c.Prepare(Request{
+		OperationKey: metadata.OperationKey, Model: metadata.Model, Messages: messages,
+		WorkerIDs: metadata.WorkerIDs, MaxCompletionTokens: metadata.MaxCompletionTokens,
+		MaxContextLength: context, MaxKudos: metadata.MaxKudos, MaxPatchBytes: metadata.MaxPatchBytes,
+	})
+	if err != nil || prepared.Body() != body {
+		return PreparedRequest{}, ErrCorrelation
+	}
+	return prepared, nil
+}
+
 // PreparedMetadata describes frozen request bytes and local response constraints.
 type PreparedMetadata struct {
 	Destination         Destination

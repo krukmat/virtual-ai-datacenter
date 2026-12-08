@@ -141,3 +141,13 @@ La reserva comprueba bajo un solo bloqueo la revisión y las dependencias vigent
 El gate verificó el enlace tras reabrir el almacén, la exclusión de solicitudes con mensajes sustituidos, perfil revocado, plan incorrecto y perímetro ajeno, y los límites de contexto, plazo y crédito. Los rechazos conservan la causa y producen cero intentos y llamadas al transporte. Pasaron `GOTOOLCHAIN=local GOPROXY=off go test -race -count=1 -timeout=90s ./...`, build, vet, módulos, formato y comprobaciones de Git. [Pruebas de admisión](../../internal/store/admission_test.go)
 
 W3.T4 queda elegible con transporte controlado. **NO_GO operativo.**
+
+## Resultado de la oleada 7 — despacho y recuperación
+
+Oleada 7 `█ 1/1` · Proyecto `██████████████░░░░░░░ 14/21`. Base `b654bb5`, confianza previa 90 %.
+
+El coordinador confirma durabilidad y comprueba la concesión, el snapshot y el perfil antes de cada intercambio acotado. Con un envío ambiguo, la reapertura recupera la misma cuenta, instancia, clave y cuerpo dentro de la retención. Una vez confirmada la correlación, el coordinador consulta ese ID. La cancelación confirma el retiro local antes del DELETE.
+
+Las pruebas controladas cubren reapertura, error de sincronización al confirmar el recibo, vencimiento de retención y concesión, revocación, cuenta incorrecta, concurrencia, desaparición del ID y exclusión de resultados tardíos. Pasaron `GOTOOLCHAIN=local GOPROXY=off go test -race -count=1 -timeout=90s ./...`, build, vet, módulos, formato y comprobaciones de Git. [Pruebas de despacho](../../internal/store/dispatch_test.go)
+
+W4.T1-B queda elegible para preservar el candidato observado. **NO_GO operativo.**

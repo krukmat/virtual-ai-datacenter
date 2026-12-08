@@ -232,23 +232,27 @@ func (s *Store) BindReceipt(identity LeaseIdentity, ref horde.RequestRef, actor 
 		if !now.Before(lease.ExpiresAt) {
 			return Lease{}, false, ErrLeaseExpired
 		}
-		expected, valid := lease.Request.RequestReference(ref.RequestID)
-		if !valid {
-			return Lease{}, false, ErrInvalidInput
-		}
-		ref.RequestID = expected.RequestID
-		if lease.Receipt != nil && ref == *lease.Receipt {
-			return *lease, false, nil
-		}
-		_, used := state.leases.receipts[nativeIdentity{expected.Destination.Instance, expected.RequestID}]
-		if ref != expected || used || lease.Receipt != nil {
-			project.History = append(project.History, leaseEntry(record, lease, LeaseReceiptConflict, now, actor, ref.RequestID))
-			return Lease{}, true, ErrIdentityConflict
-		}
-		lease.Receipt = &ref
-		project.History = append(project.History, leaseEntry(record, lease, LeaseReceiptBound, now, actor, ref.RequestID))
-		return *lease, true, nil
+		return state.bindReceipt(project, record, lease, ref, now, actor)
 	})
+}
+
+func (state *storeState) bindReceipt(project *projectState, record RevisionRecord, lease *Lease, ref horde.RequestRef, now time.Time, actor string) (Lease, bool, error) {
+	expected, valid := lease.Request.RequestReference(ref.RequestID)
+	if !valid {
+		return Lease{}, false, ErrInvalidInput
+	}
+	ref.RequestID = expected.RequestID
+	if lease.Receipt != nil && ref == *lease.Receipt {
+		return *lease, false, nil
+	}
+	_, used := state.leases.receipts[nativeIdentity{expected.Destination.Instance, expected.RequestID}]
+	if ref != expected || used || lease.Receipt != nil {
+		project.History = append(project.History, leaseEntry(record, lease, LeaseReceiptConflict, now, actor, ref.RequestID))
+		return Lease{}, true, ErrIdentityConflict
+	}
+	lease.Receipt = &ref
+	project.History = append(project.History, leaseEntry(record, lease, LeaseReceiptBound, now, actor, ref.RequestID))
+	return *lease, true, nil
 }
 
 // CloseLease retires a fenced attempt. Receipt and reserved costs remain in
@@ -271,7 +275,7 @@ func (s *Store) CloseLease(identity LeaseIdentity, cause HistoryCause, actor str
 		switch {
 		case cause == LeaseExpired && !due:
 			return Lease{}, false, ErrLeaseNotExpired
-		case due && (cause == LeaseCompleted || cause == LeaseFailed):
+		case due && (cause == LeaseCompleted || cause == LeaseFailed || cause == LeaseUncertain):
 			return Lease{}, false, ErrLeaseExpired
 		case cause == LeaseCompleted && lease.Receipt == nil:
 			return Lease{}, false, ErrLeaseIneligible
@@ -284,7 +288,7 @@ func (s *Store) CloseLease(identity LeaseIdentity, cause HistoryCause, actor str
 
 func closeCause(cause HistoryCause) bool {
 	switch cause {
-	case LeaseCompleted, LeaseFailed, LeaseCanceled, LeaseExpired, RevisionObsoleted:
+	case LeaseCompleted, LeaseFailed, LeaseCanceled, LeaseExpired, LeaseUncertain, RevisionObsoleted:
 		return true
 	}
 	return false

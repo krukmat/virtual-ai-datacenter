@@ -100,16 +100,34 @@ func (s *diskStore) read() ([]byte, error) {
 // must only compute the next state. A nil result confirms the current state
 // without writing it again.
 func (s *diskStore) update(change func([]byte) ([]byte, error)) error {
+	return s.change(false, change)
+}
+
+// updateConfirmed confirms the existing file before a bounded remote exchange
+// and keeps writers excluded until the resulting state is committed.
+func (s *diskStore) updateConfirmed(exchange func([]byte) ([]byte, error)) error {
+	return s.change(true, exchange)
+}
+
+func (s *diskStore) change(confirmFirst bool, change func([]byte) ([]byte, error)) error {
 	return s.withLock(false, func(directory *os.File) error {
 		current, err := s.load()
 		if err != nil {
 			return err
+		}
+		if confirmFirst {
+			if err := s.confirmDirectory(directory); err != nil {
+				return err
+			}
 		}
 		next, err := change(current)
 		if err != nil {
 			return err
 		}
 		if next == nil {
+			if confirmFirst {
+				return nil
+			}
 			return s.confirmDirectory(directory)
 		}
 		return s.commit(directory, next)
