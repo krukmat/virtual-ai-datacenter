@@ -93,3 +93,11 @@ La próxima verificación debe fijar la identidad de la concesión, el límite d
 | Fortalezas | Oportunidades | Debilidades | Amenazas |
 | --- | --- | --- | --- |
 | Contratos versionados, API nativa fijada, compilador y pruebas locales con la biblioteca estándar. | Adelantar verificaciones deterministas con propiedad exclusiva y reutilizar el CI consumidor cuando exista. | Perfil, instancia, entorno de almacenamiento de producción y CI aún sin evidencia operativa. | Revisiones obsoletas, deriva de upstream, carreras, semántica del filesystem e interpretación diferente de rutas en checkout. |
+
+## Revisión de reanudación — ChatGPT, 2026-12-08
+
+Base `cf0ec363`. Se verificó el contrato de B3 contra `internal/store`, `internal/horde` e `internal/profiles`. El detalle de operaciones, margen de cierre, transición de revisión, correlación y pruebas de aceptación está consolidado en [W3.T1-B3](W3-T1-TRANSACTIONAL-PERSISTENCE.md#w3t1-b3--contrato-de-concesión-listo-para-implementación-revisión-2026-12-08). Es un refinamiento documental del gate ya existente, no una tarea nueva ni una modificación de arquitectura.
+
+**Bloqueo de ejecución en el entorno ChatGPT:** Go 1.23.2 Linux disponible frente a Go 1.26 requerido; la descarga de Go 1.26.5 y el acceso directo al checkout por Git fallaron por falta de conectividad DNS. El conector permite leer y publicar documentos, pero no ejecutar el toolchain remoto. No se introducen nuevos runners, servicios ni dependencias. Se completó la revisión documental con confianza estimada 92%; no se ha abierto la implementación B3 al no poder justificar confianza >85% para su entrega verificada. El saldo de Codex de la revisión anterior no se considera saldo actual. No se han ejecutado pruebas ni inferencias nuevas.
+
+Progreso verificable: W3.T1-B3 gate funcional 0/1; W3.T1 3/4; oleada 4 0/1; proyecto 9/21 tareas originales cerradas (42,9%); implementación 3/15 (20%). El contrato de detalle queda listo, sin contar como cierre de un nodo. Se conserva el único punto de reanudación W3.T1-B3 y las dependencias de oleada 5. **NO_GO de implementación en este entorno y de activación operativa; GO del diseño de detalle.**

@@ -39,3 +39,62 @@ El tamaño máximo inicial es **64 MiB serializados** para el estado completo, i
 - **Trabajo posterior.** W3.T2 resuelve snapshots y dependencias y aplica la invalidación transitiva. W3.T3 comprueba la admisión. W3.T4 realiza despacho y conciliación con la misma identidad dentro del plazo y la retención permitida. W4.T3 añade la publicación transaccional de una única referencia validada por revisión. La activación operativa sigue bajo W5.T2. [Recuperación del adaptador](W2-T2-AI-HORDE-NATIVE-API-ADAPTER.md#contrato-contrastado) · [Gate de activación](W1-T5-ARCHITECTURE-CLOSURE-AND-IMPLEMENTATION-PLAN.md#evidencia-mínima-y-activación)
 
 La confianza del diseño se apoya en la revisión estática de los contratos y del código existente y en la disponibilidad de Go 1.26.5 en macOS ARM64. W3.T1-A deja documentadas las pruebas de la implementación. W3.T1-B requiere una confianza de ejecución propia estrictamente superior al 85 % antes de comenzar.
+
+## W3.T1-B3 — Contrato de concesión listo para implementación (revisión 2026-12-08)
+
+Base: `cf0ec363820c1bdef9c9a8281e5f681b5a8041eb`. Responsable de esta revisión: ChatGPT. Se concreta el punto de reanudación, sin alterar los requisitos de W1.T3, W2.T2 o los límites de soporte del almacén. **GO de diseño; NO_GO de implementación en el entorno de revisión.**
+
+### Frontera con el código existente
+
+- `internal/store/store.go`: `validTask` exige actualmente `RECIBIDA` para la revisión vigente y `OBSOLETA` para las anteriores. Al incorporar concesiones, extender la validación para comprobar el estado, el intento y la generación conjuntamente; no relajarla de forma genérica.
+- `internal/store/records.go`: `RecordRevision` sustituye la revisión vigente dentro de `updateState`. La sustitución de una revisión con concesión vigente debe retirar la concesión y registrar la causa en esa misma transacción; no realizar cancelación de red desde el almacén.
+- `internal/horde/request.go`: `PreparedRequest.Body()` ya devuelve los bytes congelados, pero los campos de destino, clave, modelo, allowlist, digest y límite local son privados. Exponer una copia de metadatos de esa preparación, sin credenciales y sin referencias mutables. No reconstruir una solicitud para enviarla sin cotejar los bytes exactos y los metadatos almacenados.
+- `internal/horde/client.go`: `RequestRef` contiene destino, clave, digest y UUID remoto. Usar esos campos como referencia nativa persistida, no como identidad local del intento.
+- `internal/profiles`: usar `profiles.Ref` exacto. La aprobación durable y el gate de dependencias pertenecen a W2.T3-B, W3.T2-B y W3.T3. No permitir que B3 eluda esos gates; las pruebas de B3 pueden preparar internamente un estado LISTA coherente, sin publicar una API que fuerce arbitrariamente ese estado.
+
+### Operaciones e invariantes
+
+Los nombres siguientes son semánticos, no una API pública adicional ni una obligación de crear paquetes. Se materializan en el almacén existente y mediante su única frontera de transacción.
+
+| Operación | Precondiciones y postcondiciones |
+| --- | --- |
+| Reservar | Revisión vigente y LISTA, sin concesión activa, identidad de intento nueva, perfil exacto, snapshot fijado, destino y cuenta autorizados por el gate que consumirá la reserva, plazo de concesión positivo y no posterior al deadline, presupuesto disponible. Incrementa generación sin overflow, conserva bytes exactos y digest, modelo, workers, límite local de respuesta y coste reservado; cambia a EN_CURSO y registra historial en una transacción. No enviar desde aquí. |
+| Vincular receipt | Revisión, intento y generación vigentes; comparar destino/cuenta, clave y SHA-256 de los bytes. UUID nativo válido. Mismo receipt: idempotente; distinto UUID para la misma identidad o reutilización del UUID por otro intento en la misma instancia: conflicto sin reemplazo. Un receipt tardío nunca reactiva la concesión. |
+| Verificar vigencia | Evaluar la identidad completa y el plazo bajo el bloqueo, no con una copia leída antes de adquirirlo. En el límite `ahora >= vencimiento` la concesión ya es inválida. El consumidor debe volver a cotejar vigencia antes de realizar efectos; la red no forma parte de una transacción local y no se garantiza atomicidad remota. |
+| Cerrar/invalidar | Registrar resultado/cause y retiro de la concesión en la misma escritura. La generación no retrocede, la correlación permanece histórica y ningún candidato tardío se vuelve elegible. No devolver presupuesto incierto como si no hubiese habido cómputo. La cancelación remota pertenece al consumidor después de confirmación durable. |
+| Reabrir/reconciliar | Si hubo fallo de almacenamiento o resultado indeterminado, reabrir bajo bloqueo, cotejar identidad y estado y confirmar directorio antes de autorizar efectos. No crear un intento nuevo por incertidumbre ni reutilizar una clave fuera de retención segura. |
+
+Guardar la unicidad local de `(instancia, cuenta, operation_key)` también para intentos cerrados mientras exista su historial; la vida de la fila remota no es garantía de la unicidad VDC. Mantener el UUID remoto cualificado por instancia. La pertenencia del perfil al proyecto y su revocación se revalidarán transaccionalmente en W3.T3 y antes de publicación. B3 no acredita perfiles ni produce tráfico de red.
+
+### Margen durable de cierre
+
+El límite físico existente es `maxStateSize - headerSize` para el payload, no 64 MiB disponibles además de la cabecera. La reserva debe dejar capacidad para registrar cierre, expiración, sustitución y correlación de los intentos ya concedidos, aun cuando se acepten nuevas mutaciones. Definir los tamaños máximos de los campos que esas operaciones incorporan (identificadores, causa enumerada, receipt, timestamps e historial), antes de calcular sus cotas serializadas. No guardar cuerpos de error arbitrarios en el historial.
+
+La condición de admisión de una mutación ordinaria es:
+
+```text
+bytes del estado siguiente serializado
++ suma de márgenes pendientes de todas las concesiones vigentes
+<= maxStateSize - headerSize
+```
+
+La cota debe incluir el crecimiento real de JSON, mapas, caracteres escapados y transiciones obligatorias; se calcula con el mismo serializador del almacén y límites de campos comprobados, no con una estimación de tokens. Al registrar una transición reservada, consumir su margen sin permitir que el resto de mutaciones lo ocupen. Cierre y obsolescencia deben poder registrarse incluso cuando ya se deniegan nuevas admisiones por capacidad. Una pérdida de espacio físico o error de fsync sigue siendo un fallo cerrado, no una garantía de escritura. Si no puede demostrarse la cota, no abrir la concesión. No implementar compactación, journal, otro almacenamiento ni retención física en B3.
+
+### Gate de aceptación específico de B3
+
+| Caso | Evidencia exigida |
+| --- | --- |
+| Dos procesos compiten por una revisión LISTA | Una sola reserva persistida; perdedor recibe contención o rechazo, sin nueva generación ni efecto remoto. |
+| Reinicio tras reserva y tras receipt | Misma identidad, generación, bytes, digest, cuenta y perfil; mismo receipt no duplica historial; receipt incompatible no reemplaza. |
+| Deadline, expiración en el límite, cancelación y revisión sustituida | Exclusión del intento antiguo antes de cualquier nuevo efecto; el estado y el historial se mantienen coherentes tras reabrir. |
+| Generación agotada, presupuesto agotado, clave/UUID duplicados | Rechazo sin wraparound, sin sobreescritura y sin cómputo remoto. |
+| Fallo antes/después de Rename o sincronización | No se autoriza efecto si no hay confirmación; reconciliación por la identidad original. |
+| Estado próximo al límite | Nuevas mutaciones no invaden el margen de cierre; cierre o invalidación se registra bajo el límite; si no cabe inicialmente, cero concesiones. |
+| Revisión recibida sin admisión / perfil no fijado | No hay reserva utilizable; las pruebas controladas no habilitan un bypass de producción. |
+| Regresión | Suite vigente, detector de carreras, build, vet, formato y módulo; ejecución real del almacén en el sistema soportado. Compilación cruzada no equivale a certificar durabilidad. |
+
+Responsable de implementación y verificación: ChatGPT si dispone de entorno compatible; el responsable alternativo solo se asigna explícitamente. No se repiten W3.T1-B1/B2 ni la auditoría upstream. Antes de abrir B3 deben estar disponibles el checkout íntegro del HEAD, Go 1.26 (preferentemente la versión verificada 1.26.5) y un filesystem local compatible. Revisar de nuevo el HEAD y el presupuesto si se usa una sesión de Codex.
+
+**Evidencia de esta revisión:** HEAD y fuentes de store/horde/profiles/contratos accesibles por el conector GitHub; `go version` del entorno disponible devuelve go1.23.2 linux/amd64; `GOTOOLCHAIN=go1.26.5 go version` falla al resolver proxy.golang.org; el checkout directo GitHub tampoco resuelve DNS. No hay un checkout compilable con el toolchain exigido en este entorno. No se modifica go.mod ni se sustituye el compilador para simular una certificación. No se ejecutan nuevas pruebas ni inferencias. No existe una medición de tokens desglosada de esta sesión.
+
+**Confianza:** 92% estimada para la especificación documental acotada, sustentada en el código existente y los contratos fijados. Confianza de implementación y verificación conjunta: no evaluable por encima del 85% con el entorno disponible; se bloquea, no se asigna una probabilidad ficticia. FODA: fortalezas, invariantes concretos y reutilización del almacén; debilidades, ausencia de toolchain compatible y escritura de estado completo; oportunidades, eliminar ambigüedades de la ruta crítica; amenazas, carreras, falta de margen de cierre y validación insuficiente. **GO para este contrato de detalle; NO_GO para ejecutar/certificar B3 y para activación operativa.**
