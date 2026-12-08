@@ -151,3 +151,13 @@ El coordinador confirma durabilidad y comprueba la concesión, el snapshot y el 
 Las pruebas controladas cubren reapertura, error de sincronización al confirmar el recibo, vencimiento de retención y concesión, revocación, cuenta incorrecta, concurrencia, desaparición del ID y exclusión de resultados tardíos. Pasaron `GOTOOLCHAIN=local GOPROXY=off go test -race -count=1 -timeout=90s ./...`, build, vet, módulos, formato y comprobaciones de Git. [Pruebas de despacho](../../internal/store/dispatch_test.go)
 
 W4.T1-B queda elegible para preservar el candidato observado. **NO_GO operativo.**
+
+## Resultado de la oleada 8 — staging
+
+Oleada 8 `█ 1/1` · Proyecto `███████████████░░░░░░ 15/21`. Base `2c3f28b`, confianza previa 93 %.
+
+El staging coteja correlación nativa, generación, perfil, snapshot, base, plazo y ámbito. En una transacción fija el diff UTF-8 y su referencia por digest en el almacén privado, completa la concesión y deja la revisión en `VALIDANDO`. Un duplicado idéntico recupera la referencia existente. La sustitución conserva la evidencia histórica.
+
+El gate verificó reapertura y rechazo de bytes modificados, duplicado conflictivo, rutas fuera de ámbito, vencimiento, cancelación, sustitución y revocación. Pasaron `GOTOOLCHAIN=local GOPROXY=off go test -race -count=1 -timeout=90s ./...`, build, vet, módulos, formato y comprobaciones de Git. [Pruebas de staging](../../internal/store/staging_test.go)
+
+W4.T2 está pendiente de un CI de proyecto con identidad verificable, receta fijada y aislamiento efectivo para validar los candidatos. W4.T3 y las tareas descendientes conservan sus dependencias. **NO_GO operativo.**

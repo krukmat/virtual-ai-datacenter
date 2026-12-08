@@ -27,9 +27,11 @@ type ContextAdjustment struct {
 
 // Candidate carries an eligible generation's identity and its untrusted patch.
 type Candidate struct {
-	WorkerID string
-	Model    string
-	Proposal contracts.PatchProposal
+	WorkerID     string
+	Model        string
+	NativeState  string
+	FinishReason string
+	Proposal     contracts.PatchProposal
 }
 
 // Status reports native observations. Only Status calls can attach a candidate.
@@ -149,5 +151,5 @@ func (g nativeGeneration) candidate(r PreparedRequest) (*Candidate, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Candidate{WorkerID: worker, Model: g.Model, Proposal: proposal}, nil
+	return &Candidate{WorkerID: worker, Model: g.Model, NativeState: g.State, FinishReason: g.FinishReason, Proposal: proposal}, nil
 }

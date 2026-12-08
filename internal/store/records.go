@@ -18,6 +18,7 @@ type EventRecord struct {
 
 // RevisionRecord holds the immutable manifest and the observed revision state.
 type RevisionRecord struct {
+	Staged    *StagedCandidate        `json:"staged_candidate,omitempty"`
 	Manifest  contracts.TaskManifest  `json:"manifest"`
 	Digest    contracts.SHA256        `json:"digest"`
 	State     contracts.RevisionState `json:"state"`
@@ -42,6 +43,7 @@ const (
 	LeaseExpired         HistoryCause = "lease_expired"
 	LeaseCanceled        HistoryCause = "lease_canceled"
 	LeaseUncertain       HistoryCause = "lease_uncertain"
+	CandidateStaged      HistoryCause = "candidate_staged"
 )
 
 // HistoryEntry records a committed observation in project order.
