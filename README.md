@@ -35,3 +35,4 @@ gofmt -l cmd internal
 - [Decisión tecnológica y FODA](docs/design/W2-T1-TECHNOLOGY-DECISION.md)
 - [Base del framework y contratos de tipos](docs/design/W2-T1-FRAMEWORK-FOUNDATION.md)
 - [Adaptador nativo de AI Horde y evidencias](docs/design/W2-T2-AI-HORDE-NATIVE-API-ADAPTER.md)
+- [Certificación sintética de la validación aislada](docs/design/W4-T2-ISOLATED-VALIDATION.md)

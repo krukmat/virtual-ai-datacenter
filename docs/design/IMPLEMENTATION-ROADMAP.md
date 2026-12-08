@@ -160,4 +160,8 @@ El staging coteja correlación nativa, generación, perfil, snapshot, base, plaz
 
 El gate verificó reapertura y rechazo de bytes modificados, duplicado conflictivo, rutas fuera de ámbito, vencimiento, cancelación, sustitución y revocación. Pasaron `GOTOOLCHAIN=local GOPROXY=off go test -race -count=1 -timeout=90s ./...`, build, vet, módulos, formato y comprobaciones de Git. [Pruebas de staging](../../internal/store/staging_test.go)
 
-W4.T2 está pendiente de un CI de proyecto con identidad verificable, receta fijada y aislamiento efectivo para validar los candidatos. W4.T3 y las tareas descendientes conservan sus dependencias. **NO_GO operativo.**
+## Resultado de W4.T2 — validación aislada
+
+W4.T2 `████████ 8/8` grupos sintéticos verificados · Proyecto `████████████████░░░░░ 16/21`. Base `479369b`, ejecución CI en `29f645f`.
+
+GitHub Actions ejecutó la receta fijada en Docker restringido dentro de una VM hospedada. Otra VM atestó los informes. La verificación externa autenticó el commit, la ejecución, el intento y la evidencia de los ocho grupos. **GO para certificación sintética. NO_GO operativo.** W4.T3 conserva la publicación transaccional y el gate de composición. [Evidencia, reproducción y FODA](W4-T2-ISOLATED-VALIDATION.md)
