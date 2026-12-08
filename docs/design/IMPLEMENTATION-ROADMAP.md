@@ -101,3 +101,20 @@ Base `cf0ec363`. Se verificó el contrato de B3 contra `internal/store`, `intern
 **Bloqueo de ejecución en el entorno ChatGPT:** Go 1.23.2 Linux disponible frente a Go 1.26 requerido; la descarga de Go 1.26.5 y el acceso directo al checkout por Git fallaron por falta de conectividad DNS. El conector permite leer y publicar documentos, pero no ejecutar el toolchain remoto. No se introducen nuevos runners, servicios ni dependencias. Se completó la revisión documental con confianza estimada 92%; no se ha abierto la implementación B3 al no poder justificar confianza >85% para su entrega verificada. El saldo de Codex de la revisión anterior no se considera saldo actual. No se han ejecutado pruebas ni inferencias nuevas.
 
 Progreso verificable: W3.T1-B3 gate funcional 0/1; W3.T1 3/4; oleada 4 0/1; proyecto 9/21 tareas originales cerradas (42,9%); implementación 3/15 (20%). El contrato de detalle queda listo, sin contar como cierre de un nodo. Se conserva el único punto de reanudación W3.T1-B3 y las dependencias de oleada 5. **NO_GO de implementación en este entorno y de activación operativa; GO del diseño de detalle.**
+
+## Resultado de la oleada 4 — W3.T1-B3
+
+Oleada 4 `█ 1/1` · W3.T1 `████ 4/4` · Proyecto `██████████░░░░░░░░░░░ 10/21`. Base `852562e`, Go 1.26.5, Darwin ARM64 y APFS local. [Pruebas de concesiones](../../internal/store/leases_test.go)
+
+| Parte | Confianza previa | Evidencia del gate |
+| --- | --- | --- |
+| Reserva y correlación | 95 % | Dos procesos dejan una sola reserva. Reinicio, cuerpo exacto, referencia de perfil, cuenta, generación, receipt idempotente y conflictos de clave y UUID. |
+| Vigencia e invalidación | 93 % | Deadline, vencimiento inclusivo, cancelación, sustitución y exclusión de receipts y cierres tardíos. El retiro conserva la correlación y los débitos anteriores. |
+| Margen de cierre | 90 % | Estado cercano a 64 MiB. Nuevas escrituras se rechazan por capacidad y la vinculación y el retiro reservado se confirman. |
+| Gate integrado | 92 % | Fallos antes de Rename y en fsync posterior, reconciliación por la identidad original y regresión con detector de carreras. |
+
+Pasaron `GOTOOLCHAIN=local GOPROXY=off go test -race -count=1 -timeout=90s ./...`, build, vet, formato, módulos y comprobaciones de Git. La compilación cruzada pasó en Linux y Windows AMD64. La evidencia de ejecución del almacén corresponde a APFS local.
+
+La reserva fija el coste mediante los topes de salida y kudos de la preparación Horde. Cada intento consume también una unidad del máximo de intentos de la revisión. El límite de crédito de esta ruta usa la unidad `kudos`. El cierre conserva el débito completo. Una revisión LISTA necesita una referencia de snapshot y perfil y el destino y workers fijados internamente. La validación de la pertenencia y la vigencia del perfil sigue en admisión. La comprobación de vigencia confirma el estado local bajo el bloqueo y los consumidores controlarán el plazo para los efectos remotos.
+
+La oleada 5 tiene dos líneas elegibles, W2.T3-B y W3.T2-B. El registro durable reutilizará la comprobación por referencia de `profiles.Registry`. Snapshots reutilizará el grafo puro y la invalidación local de concesiones. Las operaciones de cada línea pueden desarrollarse con archivos disjuntos cuando haya presupuesto. Los cambios al esquema y a la validación del almacén se integrarán en serie. **NO_GO operativo.**

@@ -269,7 +269,7 @@ func TestDiskStoreProcess(t *testing.T) {
 			if err := waitForParent(); err != nil {
 				return err
 			}
-			return confirmDirectory(directory)
+			return store.confirmDirectory(directory)
 		})
 	}
 	if err != nil {

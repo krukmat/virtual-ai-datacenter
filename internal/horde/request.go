@@ -71,10 +71,62 @@ type PreparedRequest struct {
 	model         string
 	workerIDs     []string
 	maxPatchBytes int
+	maxTokens     int
+	maxKudos      int
 }
 
 // Body returns the exact JSON to persist with the attempt before sending it.
 func (r PreparedRequest) Body() string { return r.body }
+
+// PreparedMetadata describes frozen request bytes and local response constraints.
+type PreparedMetadata struct {
+	Destination         Destination
+	BodySHA256          [sha256.Size]byte
+	OperationKey        string
+	Model               string
+	WorkerIDs           []string
+	MaxPatchBytes       int
+	MaxCompletionTokens int
+	MaxKudos            int
+}
+
+// Metadata returns an independent copy without transport credentials.
+func (r PreparedRequest) Metadata() PreparedMetadata {
+	return PreparedMetadata{
+		Destination: r.destination, BodySHA256: r.digest, OperationKey: r.operationKey,
+		Model: r.model, WorkerIDs: slices.Clone(r.workerIDs), MaxPatchBytes: r.maxPatchBytes,
+		MaxCompletionTokens: r.maxTokens, MaxKudos: r.maxKudos,
+	}
+}
+
+// MatchesBody checks the persisted wire bytes and their corresponding metadata.
+func (m PreparedMetadata) MatchesBody(body string) bool {
+	if m.Destination.Instance == "" || m.Destination.Account == "" || m.MaxPatchBytes <= 0 ||
+		m.MaxCompletionTokens < 16 || m.MaxCompletionTokens > 16384 || m.MaxKudos <= 0 ||
+		!uuidPattern.MatchString(m.OperationKey) || m.OperationKey != strings.ToLower(m.OperationKey) ||
+		m.BodySHA256 != sha256.Sum256([]byte(body)) {
+		return false
+	}
+	var wire chatRequest
+	if err := json.Unmarshal([]byte(body), &wire); err != nil {
+		return false
+	}
+	workers, err := normalizeWorkers(wire.Horde.Only)
+	return err == nil && slices.Equal(workers, m.WorkerIDs) && slices.Equal(workers, wire.Horde.Only) &&
+		strings.TrimSpace(m.Model) != "" && wire.Model == m.Model && wire.Horde.OperationKey == m.OperationKey &&
+		wire.MaxCompletionTokens == m.MaxCompletionTokens && wire.Horde.MaxKudos == m.MaxKudos
+}
+
+// RequestReference constructs the correlation for a syntactically valid native UUID.
+func (m PreparedMetadata) RequestReference(requestID string) (RequestRef, bool) {
+	if !uuidPattern.MatchString(requestID) {
+		return RequestRef{}, false
+	}
+	return RequestRef{
+		Destination: m.Destination, OperationKey: m.OperationKey, BodySHA256: m.BodySHA256,
+		RequestID: strings.ToLower(requestID),
+	}, true
+}
 
 type chatRequest struct {
 	Model               string          `json:"model"`
@@ -130,6 +182,7 @@ func (c *Client) Prepare(r Request) (PreparedRequest, error) {
 	return PreparedRequest{
 		destination: c.destination, body: string(body), digest: sha256.Sum256(body),
 		operationKey: key, model: r.Model, workerIDs: workers, maxPatchBytes: r.MaxPatchBytes,
+		maxTokens: r.MaxCompletionTokens, maxKudos: r.MaxKudos,
 	}, nil
 }
 

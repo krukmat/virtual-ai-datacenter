@@ -31,7 +31,8 @@ var (
 // diskStore uses a dedicated, private directory on a local filesystem. All users
 // of the directory must leave its lock file in place, including between opens.
 type diskStore struct {
-	dir string
+	dir           string
+	syncDirectory func(*os.File) error
 }
 
 // initializeDiskStore claims an empty directory before publishing any state. If
@@ -76,7 +77,7 @@ func diskStoreAt(dir string) (*diskStore, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &diskStore{dir: path}, nil
+	return &diskStore{dir: path, syncDirectory: (*os.File).Sync}, nil
 }
 
 func (s *diskStore) read() ([]byte, error) {
@@ -87,7 +88,7 @@ func (s *diskStore) read() ([]byte, error) {
 		if err != nil {
 			return err
 		}
-		return confirmDirectory(directory)
+		return s.confirmDirectory(directory)
 	})
 	if err != nil {
 		return nil, err
@@ -109,7 +110,7 @@ func (s *diskStore) update(change func([]byte) ([]byte, error)) error {
 			return err
 		}
 		if next == nil {
-			return confirmDirectory(directory)
+			return s.confirmDirectory(directory)
 		}
 		return s.commit(directory, next)
 	})
@@ -208,7 +209,7 @@ func (s *diskStore) commit(directory *os.File, payload []byte) error {
 	if err := s.replace(payload); err != nil {
 		return err
 	}
-	return confirmDirectory(directory)
+	return s.confirmDirectory(directory)
 }
 
 // replace publishes a complete file. The caller still holds the lock and must
@@ -248,8 +249,8 @@ func (s *diskStore) replace(payload []byte) error {
 	return nil
 }
 
-func confirmDirectory(directory *os.File) error {
-	if err := directory.Sync(); err != nil {
+func (s *diskStore) confirmDirectory(directory *os.File) error {
+	if err := s.syncDirectory(directory); err != nil {
 		return fmt.Errorf("%w: sync directory: %w", errDiskStoreUncertain, err)
 	}
 	return nil

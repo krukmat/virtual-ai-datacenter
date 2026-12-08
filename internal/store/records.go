@@ -18,31 +18,43 @@ type EventRecord struct {
 
 // RevisionRecord holds the immutable manifest and the observed revision state.
 type RevisionRecord struct {
-	Manifest contracts.TaskManifest  `json:"manifest"`
-	Digest   contracts.SHA256        `json:"digest"`
-	State    contracts.RevisionState `json:"state"`
+	Manifest  contracts.TaskManifest  `json:"manifest"`
+	Digest    contracts.SHA256        `json:"digest"`
+	State     contracts.RevisionState `json:"state"`
+	Admission *leaseAdmission         `json:"admission,omitempty"`
+	Attempts  []Lease                 `json:"attempts,omitempty"`
 }
 
 type HistoryCause string
 
 const (
-	EventRecorded     HistoryCause = "event_recorded"
-	EventConflict     HistoryCause = "event_conflict"
-	RevisionRecorded  HistoryCause = "revision_recorded"
-	RevisionConflict  HistoryCause = "revision_conflict"
-	RevisionObsoleted HistoryCause = "revision_obsoleted"
+	EventRecorded        HistoryCause = "event_recorded"
+	EventConflict        HistoryCause = "event_conflict"
+	RevisionRecorded     HistoryCause = "revision_recorded"
+	RevisionConflict     HistoryCause = "revision_conflict"
+	RevisionObsoleted    HistoryCause = "revision_obsoleted"
+	LeaseReserved        HistoryCause = "lease_reserved"
+	LeaseReceiptBound    HistoryCause = "lease_receipt_bound"
+	LeaseReceiptConflict HistoryCause = "lease_receipt_conflict"
+	LeaseCompleted       HistoryCause = "lease_completed"
+	LeaseFailed          HistoryCause = "lease_failed"
+	LeaseExpired         HistoryCause = "lease_expired"
+	LeaseCanceled        HistoryCause = "lease_canceled"
 )
 
 // HistoryEntry records a committed observation in project order.
 type HistoryEntry struct {
-	At        time.Time           `json:"at"`
-	Actor     string              `json:"actor"`
-	Cause     HistoryCause        `json:"cause"`
-	ProjectID contracts.ProjectID `json:"project_id"`
-	EventID   contracts.EventID   `json:"event_id"`
-	TaskID    contracts.TaskID    `json:"task_id,omitempty"`
-	Revision  contracts.Revision  `json:"revision,omitempty"`
-	Digest    contracts.SHA256    `json:"digest"`
+	At         time.Time           `json:"at"`
+	Actor      string              `json:"actor"`
+	Cause      HistoryCause        `json:"cause"`
+	ProjectID  contracts.ProjectID `json:"project_id"`
+	EventID    contracts.EventID   `json:"event_id"`
+	TaskID     contracts.TaskID    `json:"task_id,omitempty"`
+	Revision   contracts.Revision  `json:"revision,omitempty"`
+	Digest     contracts.SHA256    `json:"digest"`
+	AttemptID  string              `json:"attempt_id,omitempty"`
+	Generation uint64              `json:"generation,omitempty"`
+	NativeID   string              `json:"native_id,omitempty"`
 }
 
 // RecordEvent records the batch or returns the original record for identical input.
@@ -110,7 +122,7 @@ func (s *Store) RecordRevision(manifest contracts.TaskManifest, actor string) (R
 			return false
 		}
 		task := project.Tasks[identity.TaskID]
-		now := time.Now().UTC()
+		now := s.leaseTime()
 		if task != nil {
 			if existing, ok := task.Revisions[identity.Revision]; ok {
 				if existing.Digest == revision.Digest {
@@ -137,9 +149,17 @@ func (s *Store) RecordRevision(manifest contracts.TaskManifest, actor string) (R
 				return false
 			}
 			previous := task.Revisions[task.Current]
-			previous.State = contracts.Obsolete
+			if previous.State == contracts.InProgress {
+				if !validLeaseActor(actor) {
+					outcome = ErrInvalidInput
+					return false
+				}
+				retireLease(project, &previous, RevisionObsoleted, now, actor)
+			} else {
+				previous.State = contracts.Obsolete
+				project.History = append(project.History, revisionEntry(previous, RevisionObsoleted, now, actor))
+			}
 			task.Revisions[task.Current] = previous
-			project.History = append(project.History, revisionEntry(previous, RevisionObsoleted, now, actor))
 		}
 		task.Current = identity.Revision
 		task.Revisions[identity.Revision] = revision

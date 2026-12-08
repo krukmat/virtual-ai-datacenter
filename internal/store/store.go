@@ -22,18 +22,21 @@ var (
 	ErrEventNotFound    = errors.New("event does not exist")
 	ErrRevisionNotFound = errors.New("task revision does not exist")
 	ErrStaleRevision    = errors.New("revision ordinal precedes the current revision")
+	ErrStateTooLarge    = errDiskStoreTooLarge
 )
 
 const stateSchemaVersion = 1
 
 // Store holds the coordinator state in a dedicated local directory.
 type Store struct {
-	disk *diskStore
+	disk  *diskStore
+	clock func() time.Time
 }
 
 type storeState struct {
 	Version  uint16                                `json:"version"`
 	Projects map[contracts.ProjectID]*projectState `json:"projects"`
+	leases   leaseIndex
 }
 
 type projectState struct {
@@ -93,7 +96,14 @@ func (s *Store) updateState(change func(*storeState) bool) error {
 		if !change(state) {
 			return nil, nil
 		}
-		return json.Marshal(state)
+		next, err := json.Marshal(state)
+		if err != nil {
+			return nil, err
+		}
+		if err := state.checkLeaseCapacity(len(next)); err != nil {
+			return nil, err
+		}
+		return next, nil
 	})
 }
 
@@ -110,15 +120,23 @@ func decodeState(payload []byte) (*storeState, error) {
 	if state.Version != stateSchemaVersion || state.Projects == nil {
 		return nil, fmt.Errorf("%w: unsupported record format", ErrInvalidState)
 	}
+	state.leases = leaseIndex{
+		attempts:   make(map[string]*Lease),
+		operations: make(map[operationIdentity]struct{}),
+		receipts:   make(map[nativeIdentity]struct{}),
+	}
 	for projectID, project := range state.Projects {
-		if !validProject(projectID, project) {
+		if !state.leases.validProject(projectID, project) {
 			return nil, fmt.Errorf("%w: inconsistent project records", ErrInvalidState)
 		}
+	}
+	if err := state.checkLeaseCapacity(len(payload)); err != nil {
+		return nil, fmt.Errorf("%w: insufficient lease capacity", ErrInvalidState)
 	}
 	return &state, nil
 }
 
-func validProject(projectID contracts.ProjectID, project *projectState) bool {
+func (i *leaseIndex) validProject(projectID contracts.ProjectID, project *projectState) bool {
 	if !validID(string(projectID)) || project == nil || len(project.Events) == 0 ||
 		project.Tasks == nil || len(project.History) == 0 {
 		return false
@@ -129,15 +147,36 @@ func validProject(projectID contracts.ProjectID, project *projectState) bool {
 		}
 	}
 	for taskID, task := range project.Tasks {
-		if !validTask(projectID, taskID, task, project.Events) {
+		if !i.validTask(projectID, taskID, task, project.Events) {
 			return false
 		}
 	}
+	history := make(map[string]*leaseHistory)
 	for _, entry := range project.History {
 		if entry.ProjectID != projectID || entry.At.IsZero() || entry.At.Location() != time.UTC || !validID(entry.Actor) {
 			return false
 		}
 		if _, ok := project.Events[entry.EventID]; !ok {
+			return false
+		}
+		if entry.AttemptID != "" {
+			task := project.Tasks[entry.TaskID]
+			if task == nil {
+				return false
+			}
+			record := task.Revisions[entry.Revision]
+			lease := i.attempts[entry.AttemptID]
+			trace := history[entry.AttemptID]
+			if trace == nil {
+				trace = &leaseHistory{}
+				history[entry.AttemptID] = trace
+			}
+			if record.Manifest.EventID != entry.EventID || !trace.observe(entry, record, lease) {
+				return false
+			}
+			continue
+		}
+		if entry.Generation != 0 || entry.NativeID != "" {
 			return false
 		}
 		switch entry.Cause {
@@ -154,11 +193,21 @@ func validProject(projectID contracts.ProjectID, project *projectState) bool {
 			return false
 		}
 	}
+	for _, task := range project.Tasks {
+		for _, record := range task.Revisions {
+			for _, lease := range record.Attempts {
+				trace := history[lease.Identity.AttemptID]
+				if trace == nil || !trace.reserved || trace.bound != (lease.Receipt != nil) || trace.closed != (lease.EndedBy != "") {
+					return false
+				}
+			}
+		}
+	}
 	return true
 }
 
-func validTask(projectID contracts.ProjectID, taskID contracts.TaskID, task *taskState, events map[contracts.EventID]EventRecord) bool {
-	if task == nil || task.Current == 0 || task.Revisions[task.Current].State != contracts.Received {
+func (i *leaseIndex) validTask(projectID contracts.ProjectID, taskID contracts.TaskID, task *taskState, events map[contracts.EventID]EventRecord) bool {
+	if task == nil || task.Current == 0 || task.Revisions[task.Current].State == "" || task.Revisions[task.Current].State == contracts.Obsolete {
 		return false
 	}
 	for ordinal, record := range task.Revisions {
@@ -170,6 +219,9 @@ func validTask(projectID contracts.ProjectID, taskID contracts.TaskID, task *tas
 			return false
 		}
 		if ordinal < task.Current && record.State != contracts.Obsolete {
+			return false
+		}
+		if !i.validRevisionLeases(record) {
 			return false
 		}
 	}
