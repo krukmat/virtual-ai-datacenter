@@ -33,6 +33,7 @@ const (
 	RevisionRecorded     HistoryCause = "revision_recorded"
 	RevisionConflict     HistoryCause = "revision_conflict"
 	RevisionObsoleted    HistoryCause = "revision_obsoleted"
+	AdmissionRejected    HistoryCause = "admission_rejected"
 	LeaseReserved        HistoryCause = "lease_reserved"
 	LeaseReceiptBound    HistoryCause = "lease_receipt_bound"
 	LeaseReceiptConflict HistoryCause = "lease_receipt_conflict"
@@ -44,17 +45,18 @@ const (
 
 // HistoryEntry records a committed observation in project order.
 type HistoryEntry struct {
-	At         time.Time           `json:"at"`
-	Actor      string              `json:"actor"`
-	Cause      HistoryCause        `json:"cause"`
-	ProjectID  contracts.ProjectID `json:"project_id"`
-	EventID    contracts.EventID   `json:"event_id"`
-	TaskID     contracts.TaskID    `json:"task_id,omitempty"`
-	Revision   contracts.Revision  `json:"revision,omitempty"`
-	Digest     contracts.SHA256    `json:"digest"`
-	AttemptID  string              `json:"attempt_id,omitempty"`
-	Generation uint64              `json:"generation,omitempty"`
-	NativeID   string              `json:"native_id,omitempty"`
+	AdmissionReason AdmissionReason     `json:"admission_reason,omitempty"`
+	At              time.Time           `json:"at"`
+	Actor           string              `json:"actor"`
+	Cause           HistoryCause        `json:"cause"`
+	ProjectID       contracts.ProjectID `json:"project_id"`
+	EventID         contracts.EventID   `json:"event_id"`
+	TaskID          contracts.TaskID    `json:"task_id,omitempty"`
+	Revision        contracts.Revision  `json:"revision,omitempty"`
+	Digest          contracts.SHA256    `json:"digest"`
+	AttemptID       string              `json:"attempt_id,omitempty"`
+	Generation      uint64              `json:"generation,omitempty"`
+	NativeID        string              `json:"native_id,omitempty"`
 }
 
 // RecordEvent records the batch or returns the original record for identical input.

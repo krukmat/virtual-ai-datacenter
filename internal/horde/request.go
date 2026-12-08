@@ -13,10 +13,15 @@ import (
 	"unicode/utf8"
 )
 
+const (
+	PatchResultFormat  = "patch_proposal"
+	ObservedProvenance = "horde_reported"
+)
+
 const proposalFormat = `{
 	"type": "json_schema",
 	"json_schema": {
-		"name": "patch_proposal",
+		"name": "` + PatchResultFormat + `",
 		"strict": true,
 		"schema": {
 			"type": "object",
@@ -77,6 +82,15 @@ type PreparedRequest struct {
 
 // Body returns the exact JSON to persist with the attempt before sending it.
 func (r PreparedRequest) Body() string { return r.body }
+
+// Context returns an independent copy of the exact native messages and context limit.
+func (r PreparedRequest) Context() ([]Message, int) {
+	var wire chatRequest
+	if json.Unmarshal([]byte(r.body), &wire) != nil {
+		return nil, 0
+	}
+	return wire.Messages, wire.Horde.MaxContextLength
+}
 
 // PreparedMetadata describes frozen request bytes and local response constraints.
 type PreparedMetadata struct {

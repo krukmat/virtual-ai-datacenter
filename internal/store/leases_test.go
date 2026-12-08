@@ -166,7 +166,7 @@ func TestLeaseRequiresAdmissionAndProfile(t *testing.T) {
 	admission := testLeaseAdmission(prepared)
 	mutateLeaseRevision(t, store, task, mutation)
 	expiry := leaseStart.Add(time.Minute)
-	if _, err := store.ReserveLease(task, "attempt", expiry, prepared, "scheduler"); !errors.Is(err, ErrLeaseIneligible) {
+	if _, err := store.reserveFixtureLease(task, "attempt", expiry, prepared, "scheduler"); !errors.Is(err, ErrLeaseIneligible) {
 		t.Fatalf("received revision won a lease: %v", err)
 	}
 	mutateLeaseRevision(t, store, task, func(r *RevisionRecord) {
@@ -185,15 +185,15 @@ func TestLeaseBudgetDeadlineAndGeneration(t *testing.T) {
 	})
 	task := manifest.Task
 	for _, expiry := range []time.Time{leaseStart, manifest.Budget.Deadline.Add(time.Nanosecond)} {
-		if _, err := store.ReserveLease(task, "attempt", expiry, prepared, "scheduler"); !errors.Is(err, ErrLeaseExpired) {
+		if _, err := store.reserveFixtureLease(task, "attempt", expiry, prepared, "scheduler"); !errors.Is(err, ErrLeaseExpired) {
 			t.Fatalf("invalid expiry %s: %v", expiry, err)
 		}
 	}
 	otherAccount := testPrepared(t, testOperation, "other-account", "https://horde.example")
-	if _, err := store.ReserveLease(task, "attempt", manifest.Budget.Deadline, otherAccount, "scheduler"); !errors.Is(err, ErrLeaseIneligible) {
+	if _, err := store.reserveFixtureLease(task, "attempt", manifest.Budget.Deadline, otherAccount, "scheduler"); !errors.Is(err, ErrLeaseIneligible) {
 		t.Fatalf("unauthorized account used: %v", err)
 	}
-	first, err := store.ReserveLease(task, "attempt", manifest.Budget.Deadline, prepared, "scheduler")
+	first, err := store.reserveFixtureLease(task, "attempt", manifest.Budget.Deadline, prepared, "scheduler")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +203,7 @@ func TestLeaseBudgetDeadlineAndGeneration(t *testing.T) {
 	mutateLeaseRevision(t, store, task, func(r *RevisionRecord) { r.State = contracts.Ready })
 	store = reopenLeaseStore(t, dir)
 	other := testPrepared(t, otherOperation, "test-account", "https://horde.example")
-	if _, err := store.ReserveLease(task, "new-attempt", manifest.Budget.Deadline, other, "scheduler"); !errors.Is(err, ErrLeaseBudget) {
+	if _, err := store.reserveFixtureLease(task, "new-attempt", manifest.Budget.Deadline, other, "scheduler"); !errors.Is(err, ErrLeaseBudget) {
 		t.Fatalf("uncertain compute refunded: %v", err)
 	}
 	if generation, err := nextLeaseGeneration(&Lease{Identity: LeaseIdentity{Generation: math.MaxUint64}}); !errors.Is(err, ErrGenerationExhausted) || generation != 0 {
@@ -225,11 +225,11 @@ func TestLeaseKeysAndReceiptsStayUniqueAcrossAttempts(t *testing.T) {
 	mutateLeaseRevision(t, store, manifest.Task, func(r *RevisionRecord) { r.State = contracts.Ready })
 	store = reopenLeaseStore(t, dir)
 	expiry := leaseStart.Add(time.Minute)
-	if _, err := store.ReserveLease(manifest.Task, "second", expiry, prepared, "scheduler"); !errors.Is(err, ErrIdentityConflict) {
+	if _, err := store.reserveFixtureLease(manifest.Task, "second", expiry, prepared, "scheduler"); !errors.Is(err, ErrIdentityConflict) {
 		t.Fatalf("closed operation key reused: %v", err)
 	}
 	other := testPrepared(t, otherOperation, "test-account", "https://horde.example")
-	if _, err := store.ReserveLease(manifest.Task, "attempt", expiry, other, "scheduler"); !errors.Is(err, ErrIdentityConflict) {
+	if _, err := store.reserveFixtureLease(manifest.Task, "attempt", expiry, other, "scheduler"); !errors.Is(err, ErrIdentityConflict) {
 		t.Fatalf("closed attempt identity reused: %v", err)
 	}
 	second := reserveTestLease(t, store, manifest, other, "second")
@@ -261,7 +261,7 @@ func TestLeaseCapacityProtectsBindingAndClosure(t *testing.T) {
 	})
 	padLeaseStore(t, store, manifest.Task, 2048)
 
-	if _, err := store.ReserveLease(second.Task, "second-attempt", lease.ExpiresAt, other, "scheduler"); !errors.Is(err, ErrStateTooLarge) {
+	if _, err := store.reserveFixtureLease(second.Task, "second-attempt", lease.ExpiresAt, other, "scheduler"); !errors.Is(err, ErrStateTooLarge) {
 		t.Fatalf("new reservation invaded reserved margin: %v", err)
 	}
 	if _, err := store.RecordEvent(manifest.Task.ProjectID, contracts.EventID(strings.Repeat("<", 256)), []byte("more"), "tester"); !errors.Is(err, ErrStateTooLarge) {
@@ -324,7 +324,7 @@ func TestLeaseCommitFailureAndReconciliation(t *testing.T) {
 	dir, store, manifest, prepared := readyLeaseStore(t, nil)
 	expiry := leaseStart.Add(time.Minute)
 	reserve := func() (Lease, error) {
-		return store.ReserveLease(manifest.Task, "attempt", expiry, prepared, "scheduler")
+		return store.reserveFixtureLease(manifest.Task, "attempt", expiry, prepared, "scheduler")
 	}
 	t.Run("before rename", func(t *testing.T) {
 		if os.Geteuid() == 0 {
@@ -417,7 +417,7 @@ func TestLeaseReservationProcess(t *testing.T) {
 	if err == nil {
 		store.clock = func() time.Time { return leaseStart }
 		prepared := testPrepared(t, testOperation, "test-account", "https://horde.example")
-		_, err = store.ReserveLease(testManifest(1).Task, os.Getenv("VDC_LEASE_TEST_ATTEMPT"), leaseStart.Add(time.Minute), prepared, "scheduler")
+		_, err = store.reserveFixtureLease(testManifest(1).Task, os.Getenv("VDC_LEASE_TEST_ATTEMPT"), leaseStart.Add(time.Minute), prepared, "scheduler")
 	}
 	switch {
 	case err == nil:
@@ -495,7 +495,7 @@ func testPrepared(t *testing.T, operation, account, instance string) horde.Prepa
 
 func reserveTestLease(t *testing.T, store *Store, manifest contracts.TaskManifest, prepared horde.PreparedRequest, attempt string) Lease {
 	t.Helper()
-	lease, err := store.ReserveLease(manifest.Task, attempt, leaseStart.Add(time.Minute), prepared, "scheduler")
+	lease, err := store.reserveFixtureLease(manifest.Task, attempt, leaseStart.Add(time.Minute), prepared, "scheduler")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -527,4 +527,9 @@ func assertLeaseHistory(t *testing.T, store *Store, want ...HistoryCause) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("lease history = %v, want %v", got, want)
 	}
+}
+
+// reserveFixtureLease exercises lease mechanics with admission injected in the fixture.
+func (s *Store) reserveFixtureLease(identity contracts.TaskRevision, attemptID string, expiresAt time.Time, prepared horde.PreparedRequest, actor string) (Lease, error) {
+	return s.reserveLease(identity, attemptID, expiresAt, prepared, actor, nil)
 }

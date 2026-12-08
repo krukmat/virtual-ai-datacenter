@@ -164,8 +164,10 @@ func (i *leaseIndex) validProject(projectID contracts.ProjectID, project *projec
 	}
 	history := make(map[string]*leaseHistory)
 	obsoleted := make(map[contracts.TaskRevision]bool)
+	rejections := make(map[contracts.TaskRevision]AdmissionReason)
 	for _, entry := range project.History {
-		if entry.ProjectID != projectID || entry.At.IsZero() || entry.At.Location() != time.UTC || !validID(entry.Actor) {
+		if entry.ProjectID != projectID || entry.At.IsZero() || entry.At.Location() != time.UTC || !validID(entry.Actor) ||
+			(entry.AdmissionReason != "" && (entry.Cause != AdmissionRejected || entry.AttemptID != "")) {
 			return false
 		}
 		if _, ok := project.Events[entry.EventID]; !ok {
@@ -204,6 +206,16 @@ func (i *leaseIndex) validProject(projectID contracts.ProjectID, project *projec
 			if task == nil || task.Revisions[entry.Revision].Manifest.EventID != entry.EventID {
 				return false
 			}
+		case AdmissionRejected:
+			task := project.Tasks[entry.TaskID]
+			if task == nil || entry.AdmissionReason.revisionState() == "" {
+				return false
+			}
+			record := task.Revisions[entry.Revision]
+			if record.Manifest.EventID != entry.EventID || record.Digest != entry.Digest {
+				return false
+			}
+			rejections[record.Manifest.Task] = entry.AdmissionReason
 		default:
 			return false
 		}
@@ -212,6 +224,14 @@ func (i *leaseIndex) validProject(projectID contracts.ProjectID, project *projec
 		current := task.Revisions[task.Current]
 		if current.State == contracts.Obsolete && !obsoleted[current.Manifest.Task] {
 			return false
+		}
+		if current.Admission == nil {
+			switch current.State {
+			case contracts.Rejected, contracts.Blocked, contracts.Replan, contracts.Exhausted:
+				if rejections[current.Manifest.Task].revisionState() != current.State {
+					return false
+				}
+			}
 		}
 		for _, record := range task.Revisions {
 			for _, lease := range record.Attempts {

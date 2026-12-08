@@ -34,14 +34,15 @@ type LeaseIdentity struct {
 
 // Lease preserves one attempt and its exact request after the active lease ends.
 type Lease struct {
-	Identity  LeaseIdentity          `json:"identity"`
-	Snapshot  contracts.ArtifactRef  `json:"snapshot"`
-	Profile   profiles.Ref           `json:"profile"`
-	ExpiresAt time.Time              `json:"expires_at"`
-	Body      string                 `json:"body"`
-	Request   horde.PreparedMetadata `json:"request"`
-	Receipt   *horde.RequestRef      `json:"receipt,omitempty"`
-	EndedBy   HistoryCause           `json:"ended_by,omitempty"`
+	Identity    LeaseIdentity          `json:"identity"`
+	Snapshot    contracts.ArtifactRef  `json:"snapshot"`
+	Profile     profiles.Ref           `json:"profile"`
+	ExpiresAt   time.Time              `json:"expires_at"`
+	ReplayUntil time.Time              `json:"replay_until,omitzero"`
+	Body        string                 `json:"body"`
+	Request     horde.PreparedMetadata `json:"request"`
+	Receipt     *horde.RequestRef      `json:"receipt,omitempty"`
+	EndedBy     HistoryCause           `json:"ended_by,omitempty"`
 }
 
 // Only admission may populate this private record and move a revision to LISTA.
@@ -79,9 +80,7 @@ func (r RevisionRecord) latestLease() *Lease {
 	return &r.Attempts[len(r.Attempts)-1]
 }
 
-// ReserveLease freezes a prepared request against existing admission and debits
-// its token and kudos caps before any remote operation is possible.
-func (s *Store) ReserveLease(identity contracts.TaskRevision, attemptID string, expiresAt time.Time, prepared horde.PreparedRequest, actor string) (Lease, error) {
+func (s *Store) reserveLease(identity contracts.TaskRevision, attemptID string, expiresAt time.Time, prepared horde.PreparedRequest, actor string, evidence *AdmissionEvidence) (Lease, error) {
 	request := prepared.Metadata()
 	if !boundedLeaseID(attemptID) || !validLeaseActor(actor) || !request.MatchesBody(prepared.Body()) {
 		return Lease{}, ErrInvalidInput
@@ -99,7 +98,10 @@ func (s *Store) ReserveLease(identity contracts.TaskRevision, attemptID string, 
 		if task.Current != identity.Revision {
 			return Lease{}, false, ErrStaleRevision
 		}
-		if record.State != contracts.Ready || !record.Admission.valid() || !record.Admission.matches(request) {
+		if evidence == nil && (record.State != contracts.Ready || !record.Admission.valid() || !record.Admission.matches(request)) {
+			return Lease{}, false, ErrLeaseIneligible
+		}
+		if evidence != nil && record.State != contracts.Received && record.State != contracts.Blocked {
 			return Lease{}, false, ErrLeaseIneligible
 		}
 		if _, exists := state.leases.attempts[attemptID]; exists {
@@ -113,6 +115,28 @@ func (s *Store) ReserveLease(identity contracts.TaskRevision, attemptID string, 
 			return Lease{}, false, err
 		}
 		now := s.leaseTime()
+		var replayUntil time.Time
+		if evidence != nil {
+			if failure := checkAdmission(project, record, prepared, request, *evidence, now, expiresAt); failure != nil {
+				if errors.Is(failure, ErrStaleRevision) || errors.Is(failure, ErrInvalidState) {
+					return Lease{}, false, failure
+				}
+				record.State = failure.Reason.revisionState()
+				entry := revisionEntry(record, AdmissionRejected, now, actor)
+				entry.AdmissionReason = failure.Reason
+				project.History = append(project.History, entry)
+				task.Revisions[task.Current] = record
+				return Lease{}, true, failure
+			}
+			record.Admission = &leaseAdmission{
+				Snapshot: evidence.Snapshot, Profile: evidence.Profile,
+				Destination: request.Destination, WorkerIDs: request.WorkerIDs,
+			}
+			replayUntil = expiresAt.UTC()
+			if safeUntil := now.Add(evidence.ReplayRetention); safeUntil.Before(replayUntil) {
+				replayUntil = safeUntil
+			}
+		}
 		deadline := record.Manifest.Budget.Deadline
 		if !expiresAt.After(now) || expiresAt.After(deadline) {
 			return Lease{}, false, ErrLeaseExpired
@@ -126,7 +150,7 @@ func (s *Store) ReserveLease(identity contracts.TaskRevision, attemptID string, 
 		lease := Lease{
 			Identity: LeaseIdentity{Revision: identity, AttemptID: attemptID, Generation: generation},
 			Snapshot: record.Admission.Snapshot, Profile: record.Admission.Profile,
-			ExpiresAt: expiresAt.UTC(), Body: prepared.Body(), Request: request,
+			ExpiresAt: expiresAt.UTC(), ReplayUntil: replayUntil, Body: prepared.Body(), Request: request,
 		}
 		record.State = contracts.InProgress
 		record.Attempts = append(record.Attempts, lease)

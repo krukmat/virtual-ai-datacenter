@@ -131,3 +131,13 @@ Oleada 5 `██ 2/2` · Proyecto `████████████░░░
 Los dos registros se leen dentro de la misma transacción después de reabrir el almacén. Pasaron `GOTOOLCHAIN=local GOPROXY=off go test -race -count=1 -timeout=90s ./...`, build, vet, verificación de módulos, formato y comprobaciones de Git.
 
 W3.T3 queda elegible. Su transacción debe comprobar el vínculo del perfil acreditado, el snapshot de la versión del plan y el cuerpo exacto de la solicitud preparada, con cero envíos ante un rechazo. **NO_GO operativo.**
+
+## Resultado de la oleada 6 — admisión
+
+Oleada 6 `█ 1/1` · Proyecto `█████████████░░░░░░░░ 13/21`. Base `6a6bc64`, confianza previa 91 %.
+
+La reserva comprueba bajo un solo bloqueo la revisión y las dependencias vigentes, el perfil exacto aprobado para el proyecto, la variante y los mensajes de la solicitud preparada. Fija el cuerpo, el destino, el perfil y el snapshot antes de autorizar efectos. La evidencia de entrada del coordinador identifica el snapshot, la variante, el cálculo de contexto y los límites del pool y la cuenta. Las etiquetas de impacto y dificultad se cotejan por igualdad porque el contrato no define un orden entre ellas. La ruta Horde admite `patch_proposal` y procedencia `horde_reported`.
+
+El gate verificó el enlace tras reabrir el almacén, la exclusión de solicitudes con mensajes sustituidos, perfil revocado, plan incorrecto y perímetro ajeno, y los límites de contexto, plazo y crédito. Los rechazos conservan la causa y producen cero intentos y llamadas al transporte. Pasaron `GOTOOLCHAIN=local GOPROXY=off go test -race -count=1 -timeout=90s ./...`, build, vet, módulos, formato y comprobaciones de Git. [Pruebas de admisión](../../internal/store/admission_test.go)
+
+W3.T4 queda elegible con transporte controlado. **NO_GO operativo.**

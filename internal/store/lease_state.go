@@ -53,9 +53,13 @@ func (i *leaseIndex) validRevisionLeases(record RevisionRecord) bool {
 		return false
 	}
 	switch record.State {
-	case contracts.Received:
+	case contracts.Received, contracts.Blocked, contracts.Rejected:
 		return record.Admission == nil && len(record.Attempts) == 0
-	case contracts.Ready, contracts.InProgress, contracts.Validating, contracts.Accepted, contracts.Canceled, contracts.Replan, contracts.Exhausted:
+	case contracts.Replan, contracts.Exhausted:
+		if record.Admission == nil {
+			return len(record.Attempts) == 0
+		}
+	case contracts.Ready, contracts.InProgress, contracts.Validating, contracts.Accepted, contracts.Canceled:
 		if record.Admission == nil {
 			return false
 		}
@@ -75,6 +79,7 @@ func (i *leaseIndex) validRevisionLeases(record RevisionRecord) bool {
 			!boundedLeaseID(lease.Request.Destination.Instance) || !boundedLeaseID(lease.Request.Destination.Account) ||
 			lease.ExpiresAt.IsZero() || lease.ExpiresAt.Location() != time.UTC ||
 			lease.ExpiresAt.After(record.Manifest.Budget.Deadline) ||
+			(!lease.ReplayUntil.IsZero() && (lease.ReplayUntil.Location() != time.UTC || lease.ReplayUntil.After(lease.ExpiresAt))) ||
 			!lease.Request.MatchesBody(lease.Body) || !debitLease(&budget, lease.Request) || !i.add(lease) ||
 			(lease.EndedBy == "" && n != len(record.Attempts)-1) ||
 			(lease.EndedBy != "" && !closeCause(lease.EndedBy)) ||
@@ -116,6 +121,7 @@ func (h *leaseHistory) observe(entry HistoryEntry, record RevisionRecord, lease 
 	switch entry.Cause {
 	case LeaseReserved:
 		if h.reserved || !entry.At.Before(lease.ExpiresAt) || entry.NativeID != "" ||
+			(!lease.ReplayUntil.IsZero() && !entry.At.Before(lease.ReplayUntil)) ||
 			lease.ExpiresAt.Sub(entry.At) > record.Manifest.Budget.GenerationWindow {
 			return false
 		}

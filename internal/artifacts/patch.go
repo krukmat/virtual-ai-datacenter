@@ -26,7 +26,7 @@ type PatchMetadata struct {
 // diff format, checkout, effective paths, operations, and permissions require
 // independent validation before running the proposed code.
 func ValidateProposal(proposal contracts.PatchProposal, base contracts.GitBase, scope contracts.ChangeScope) (PatchMetadata, error) {
-	if base.Repository == "" || !validCommitID(base.Commit) {
+	if base.Repository == "" || !contracts.ValidCommitID(base.Commit) {
 		return PatchMetadata{}, errors.New("patch base requires a repository and a full lowercase hexadecimal commit ID")
 	}
 	if scope.MaxBytes == 0 || scope.MaxFiles == 0 {
@@ -48,18 +48,6 @@ func ValidateProposal(proposal contracts.PatchProposal, base contracts.GitBase, 
 		SizeBytes:     size,
 		DeclaredFiles: append([]string(nil), proposal.Files...),
 	}, nil
-}
-
-func validCommitID(commit contracts.CommitID) bool {
-	if len(commit) != 40 && len(commit) != 64 {
-		return false
-	}
-	for _, char := range commit {
-		if (char < '0' || char > '9') && (char < 'a' || char > 'f') {
-			return false
-		}
-	}
-	return true
 }
 
 func validateDeclaredPaths(files []string, scope contracts.ChangeScope) error {

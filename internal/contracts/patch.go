@@ -17,3 +17,16 @@ type PatchProposal struct {
 func ValidProposalPath(name string) bool {
 	return name != "." && fs.ValidPath(name) && !strings.ContainsAny(name, "\\:\x00\r\n")
 }
+
+// ValidCommitID reports whether the commit is a full lowercase Git object ID.
+func ValidCommitID(commit CommitID) bool {
+	if len(commit) != 40 && len(commit) != 64 {
+		return false
+	}
+	for _, char := range commit {
+		if (char < '0' || char > '9') && (char < 'a' || char > 'f') {
+			return false
+		}
+	}
+	return true
+}
