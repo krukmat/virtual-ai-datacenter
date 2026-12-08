@@ -7,6 +7,10 @@ on:
         description: Run the public Go maintenance batch acceptance
         type: boolean
         default: false
+      public_candidate:
+        description: Validate one operator-authorized public candidate
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -29,12 +33,13 @@ jobs:
           cache: false
       - name: Confirm runtime and prefetch the recipe image
         run: |
+          test '${{ inputs.maintenance && inputs.public_candidate }}' = false
           test "$RUNNER_ENVIRONMENT" = github-hosted
           test "$RUNNER_OS/$RUNNER_ARCH" = Linux/X64
           test "$(docker info --format '{{.OSType}}/{{.Architecture}}')" = linux/x86_64
           docker pull docker.io/library/golang@sha256:0d327c83532d3cdeeeebab56ce85962bf09cb89545355b10207c7771b0c3713f
       - name: Resolve the GitHub attempt start
-        if: ${{ !inputs.maintenance }}
+        if: ${{ !inputs.maintenance && !inputs.public_candidate }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -42,13 +47,13 @@ jobs:
           test -n "$started"
           printf 'VALIDATION_STARTED_AT=%s\n' "$started" >> "$GITHUB_ENV"
       - name: Exercise the synthetic fixtures
-        if: ${{ !inputs.maintenance }}
+        if: ${{ !inputs.maintenance && !inputs.public_candidate }}
         env:
           GOTOOLCHAIN: local
           GOPROXY: 'off'
         run: go run ./cmd/certify-validation run "$RUNNER_TEMP/validation-reports"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: ${{ !inputs.maintenance }}
+        if: ${{ !inputs.maintenance && !inputs.public_candidate }}
         with:
           name: synthetic-validation-${{ github.run_attempt }}
           path: ${{ runner.temp }}/validation-reports/*.json
@@ -65,8 +70,29 @@ jobs:
           mkdir -m 700 "$VDC_ACCEPTANCE_DIR"
           go test -count=1 -v ./cmd/vdc-batch -run '^TestMaintenanceBatch$'
           go test -count=1 -v ./internal/store -run '^TestDispatchKnownIDNeverFallsBackToPost/result_at_expiry$'
+      - name: Validate the reserved public candidate
+        if: ${{ inputs.public_candidate && github.run_attempt == 1 }}
+        env:
+          GOTOOLCHAIN: local
+          GOPROXY: 'off'
+        run: |
+          ref="refs/tags/vdc-validation-$GITHUB_RUN_ID"
+          for attempt in {1..90}; do
+            if git fetch --quiet --depth=1 --no-tags origin "$ref" 2>/dev/null; then
+              break
+            fi
+            test "$attempt" -lt 90
+            sleep 2
+          done
+          test "$(git cat-file -t FETCH_HEAD)" = tag
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$GITHUB_SHA"
+          test "$(git cat-file -s FETCH_HEAD)" -le 8392704
+          git cat-file tag FETCH_HEAD | sed '1,/^$/d' > "$RUNNER_TEMP/public-candidate.json"
+          mkdir -p "$RUNNER_TEMP/maintenance/reports"
+          go run ./cmd/vdc-batch validate-public --input "$RUNNER_TEMP/public-candidate.json" \
+            --report "$RUNNER_TEMP/maintenance/reports/candidate.json" >/dev/null
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: ${{ inputs.maintenance }}
+        if: ${{ inputs.maintenance || inputs.public_candidate }}
         with:
           name: maintenance-validation-${{ github.run_attempt }}
           path: ${{ runner.temp }}/maintenance/
@@ -84,11 +110,11 @@ jobs:
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          name: ${{ inputs.maintenance && 'maintenance-validation' || 'synthetic-validation' }}-${{ github.run_attempt }}
+          name: ${{ (inputs.maintenance || inputs.public_candidate) && 'maintenance-validation' || 'synthetic-validation' }}-${{ github.run_attempt }}
           path: reports
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
-          subject-path: ${{ inputs.maintenance && 'reports/reports/*.json' || 'reports/*.json' }}
+          subject-path: ${{ (inputs.maintenance || inputs.public_candidate) && 'reports/reports/*.json' || 'reports/*.json' }}
 
   publish:
     if: ${{ inputs.maintenance && github.run_attempt == 1 }}

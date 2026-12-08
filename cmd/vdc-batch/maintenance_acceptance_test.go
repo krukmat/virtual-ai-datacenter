@@ -53,7 +53,7 @@ func TestMaintenanceBatch(t *testing.T) {
 		ID: os.Getenv("GITHUB_RUN_ID"), Attempt: os.Getenv("GITHUB_RUN_ATTEMPT"),
 	}, proposals: make(map[string]contracts.PatchProposal)}
 	switch phase {
-	case "", "prepare":
+	case "", "stage", "prepare":
 		fixture.stage(t)
 		if phase == "prepare" {
 			fixture.validate(t)

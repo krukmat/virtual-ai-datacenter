@@ -27,11 +27,11 @@ func main() {
 
 func run(ctx context.Context, args []string, output io.Writer, transport http.RoundTripper) error {
 	if len(args) == 0 {
-		return errors.New("usage: vdc-batch run|resume|status|export|reserve-validation|validate|publish")
+		return errors.New("usage: vdc-batch run|resume|status|export|reserve-validation|export-validation|validate|validate-public|publish")
 	}
 	command := args[0]
 	switch command {
-	case "reserve-validation", "validate", "publish":
+	case "reserve-validation", "export-validation", "validate", "validate-public", "publish":
 		return validationCommand(ctx, args, output)
 	case "run", "resume", "status", "export":
 	default:

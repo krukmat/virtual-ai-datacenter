@@ -78,10 +78,26 @@ Usa un directorio dedicado en un sistema de archivos local. Cada invocación de 
 El paso del operador de CI usa el intento original que aparece en `status`. Debe aportar por un canal de confianza el commit de `main` y el número de la ejecución manual hospedada, antes de ejecutar la receta. Los comandos comparten `--store`, `--project`, `--task`, `--revision` y `--attempt`.
 
 - `reserve-validation` recibe `--request`, `--ci-commit` y `--ci-run`. Mantiene una reserva por candidato y fija el primer intento de CI.
+- `export-validation --public` prepara la solicitud reservada y el parche exacto para enviarlos al workflow. El archivo incluye únicamente lo necesario para evaluar ese candidato.
 - `validate` recibe `--repository` con el checkout en la base fijada y `--report` con una ruta nueva. Se ejecuta en el run hospedado reservado, con Git y la imagen Docker precargada.
 - `publish` recibe `--report` y `--contract`. Verifica la atestación de GitHub y publica el resultado contra el estado vigente del almacén.
 
 La receta inicial se limita al repositorio público VDC y a modificaciones de fuentes existentes en `internal/contracts` e `internal/plans`. Ejecuta los tests protegidos en el contenedor fijado, sin red ni credenciales. Cualquier transferencia a CI requiere autorización para publicar los datos. Antes de integrar un parche, el consumidor coteja su base con `git rev-parse HEAD`. Si el SHA cambia, prepara una nueva revisión y valida de nuevo con su CI antes del merge.
+
+Para un candidato expresamente público, despacha el modo `public_candidate` y toma `run_id` del enlace que devuelve GitHub. Este modo usa el mismo commit para la base y el workflow. El run espera hasta tres minutos por la etiqueta anotada `vdc-validation-$run_id`, cuyo mensaje contiene el JSON exportado. Publicar la etiqueta hace público ese archivo. Configura `project`, `task`, `revision` y `attempt` según el candidato en `status`.
+
+```bash
+gh workflow run isolated-validation.yml --ref main -f public_candidate=true
+ci_commit=$(gh run view "$run_id" --json headSha --jq .headSha)
+candidate=(--store "$store" --project "$project" --task "$task" --revision "$revision" --attempt "$attempt")
+/tmp/vdc-batch reserve-validation "${candidate[@]}" --request "$request_id" --ci-commit "$ci_commit" --ci-run "$run_id"
+/tmp/vdc-batch export-validation "${candidate[@]}" --public > "$workdir/public-candidate.json"
+git tag --no-sign --annotate --cleanup=verbatim --file "$workdir/public-candidate.json" "vdc-validation-$run_id" "$ci_commit"
+git push origin "refs/tags/vdc-validation-$run_id"
+gh run watch "$run_id" --exit-status
+gh run download "$run_id" -n maintenance-validation-1 -D "$workdir/validation"
+/tmp/vdc-batch publish "${candidate[@]}" --report "$workdir/validation/reports/candidate.json" --contract "$contract"
+```
 
 Los mantenedores pueden reproducir el recorrido hospedado con datos públicos de prueba. La ejecución sube los manifiestos y los informes atestados como artefactos, y exporta las dos publicaciones en un artefacto separado.
 
