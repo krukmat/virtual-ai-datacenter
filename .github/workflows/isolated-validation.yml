@@ -1,0 +1,65 @@
+name: Certify isolated validation
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  validate:
+    if: github.repository == 'krukmat/virtual-ai-datacenter' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.26.5'
+          cache: false
+      - name: Confirm runtime and prefetch the recipe image
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_OS/$RUNNER_ARCH" = Linux/X64
+          test "$(docker info --format '{{.OSType}}/{{.Architecture}}')" = linux/x86_64
+          docker pull docker.io/library/golang@sha256:0d327c83532d3cdeeeebab56ce85962bf09cb89545355b10207c7771b0c3713f
+      - name: Resolve the GitHub attempt start
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          started=$(gh api --hostname github.com "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT" --jq .run_started_at)
+          test -n "$started"
+          printf 'VALIDATION_STARTED_AT=%s\n' "$started" >> "$GITHUB_ENV"
+      - name: Exercise the synthetic fixtures
+        env:
+          GOTOOLCHAIN: local
+          GOPROXY: 'off'
+        run: go run ./cmd/certify-validation run "$RUNNER_TEMP/validation-reports"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: synthetic-validation-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/validation-reports/*.json
+          if-no-files-found: error
+          retention-days: 7
+
+  attest:
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      attestations: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: synthetic-validation-${{ github.run_attempt }}
+          path: reports
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: reports/*.json

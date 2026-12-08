@@ -10,6 +10,7 @@ Virtual AI Datacenter (VDC) coordina propuestas de parche para un proyecto. La i
 - `internal/artifacts/` comprueba el contenido y las rutas declaradas antes de staging.
 - `internal/plans/` calcula el orden de las revisiones y sus dependientes transitivos.
 - `internal/store/` implementa el mecanismo local de confirmación y recuperación del archivo de estado.
+- `internal/validation/` comprueba el efecto de parches sintéticos y autentica los informes de CI. `cmd/certify-validation/` contiene los casos de certificación.
 - `docs/design/` recoge los contratos de arquitectura, el roadmap y las decisiones técnicas.
 - `go.mod` declara el módulo Go y la versión mínima. La base utiliza la biblioteca estándar.
 
@@ -22,7 +23,7 @@ go version
 go build ./...
 go test -count=1 -v ./...
 go vet ./...
-gofmt -l internal
+gofmt -l cmd internal
 ```
 
 `go build` comprueba la compilación de la biblioteca. `go test` descubre las pruebas de contrato y `gofmt -l` devuelve una lista vacía con los archivos formateados. Las pruebas son locales y no requieren credenciales ni servicios. Los comandos se pueden ejecutar sin resolución de módulos externos con `GOTOOLCHAIN=local` y `GOPROXY=off`.
