@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"regexp"
 	"strconv"
 	"strings"
@@ -51,7 +50,7 @@ func decodePatchProposal(content string, maxPatchBytes int) (contracts.PatchProp
 			filesSeen = true
 			seen := make(map[string]struct{}, len(files))
 			for _, name := range files {
-				if _, exists := seen[name]; exists || !validProposalPath(name) {
+				if _, exists := seen[name]; exists || !contracts.ValidProposalPath(name) {
 					return proposal, fmt.Errorf("%w: files must contain unique relative paths", ErrInvalidProposal)
 				}
 				seen[name] = struct{}{}
@@ -74,10 +73,6 @@ func decodePatchProposal(content string, maxPatchBytes int) (contracts.PatchProp
 		return proposal, fmt.Errorf("%w: expected a non-empty files array", ErrInvalidProposal)
 	}
 	return contracts.PatchProposal{Patch: *patch, Files: files}, nil
-}
-
-func validProposalPath(name string) bool {
-	return name != "." && fs.ValidPath(name) && !strings.ContainsAny(name, "\\:\x00\r\n")
 }
 
 // hasUnifiedHunk recognizes the text-diff envelope. CI checks the full diff and its effect.
