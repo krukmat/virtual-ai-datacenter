@@ -166,7 +166,7 @@ func (s *Store) CancelDispatch(ctx context.Context, identity LeaseIdentity, clie
 			lease, err = closed, nil
 		}
 	}
-	if err != nil || lease.Receipt == nil {
+	if err != nil || lease.Receipt == nil || lease.EndedBy == LeaseCompleted {
 		return horde.Status{}, err
 	}
 	return client.Cancel(ctx, *lease.Receipt)

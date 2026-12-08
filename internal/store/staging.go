@@ -136,6 +136,33 @@ func (s *Store) LookupStagedCandidate(identity LeaseIdentity) (StagedCandidate, 
 	return *record.Staged, nil
 }
 
+// cancelStagedCandidate fences publication without changing the historical
+// completion of the native generation.
+func (s *Store) cancelStagedCandidate(state *storeState, identity LeaseIdentity, actor string) (Lease, bool, bool) {
+	project, task := state.findTask(identity.Revision)
+	if task == nil || task.Current != identity.Revision.Revision {
+		return Lease{}, false, false
+	}
+	record := task.Revisions[task.Current]
+	if record.Staged == nil || record.Staged.Identity != identity {
+		return Lease{}, false, false
+	}
+	lease := *record.latestLease()
+	switch record.State {
+	case contracts.Canceled:
+		return lease, false, true
+	case contracts.Validating:
+		record.State = contracts.Canceled
+		task.Revisions[task.Current] = record
+		entry := revisionEntry(record, CandidateCanceled, s.leaseTime(), actor)
+		entry.Digest = record.Staged.PatchRef.Digest
+		project.History = append(project.History, entry)
+		return lease, true, true
+	default:
+		return Lease{}, false, false
+	}
+}
+
 func (s *Store) currentCandidateContext(project *projectState, record RevisionRecord, lease *Lease) (time.Time, error) {
 	manifest := record.Manifest
 	snapshot, err := project.currentSnapshot(manifest.Task, manifest.PlanRevision)
@@ -163,7 +190,8 @@ func (c StagedCandidate) matchesObservation(observation *dispatchCandidate) bool
 }
 
 func (c StagedCandidate) validFor(record RevisionRecord) bool {
-	if record.State != contracts.Validating && record.State != contracts.Accepted && record.State != contracts.Obsolete {
+	if record.State != contracts.Validating && record.State != contracts.Accepted &&
+		record.State != contracts.Canceled && record.State != contracts.Obsolete {
 		return false
 	}
 	lease := record.latestLease()

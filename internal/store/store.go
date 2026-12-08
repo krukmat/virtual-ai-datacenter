@@ -170,6 +170,7 @@ func (i *leaseIndex) validProject(projectID contracts.ProjectID, project *projec
 	obsoleted := make(map[contracts.TaskRevision]bool)
 	rejections := make(map[contracts.TaskRevision]AdmissionReason)
 	staged := make(map[contracts.TaskRevision]bool)
+	canceled := make(map[contracts.TaskRevision]bool)
 	for _, entry := range project.History {
 		if entry.ProjectID != projectID || entry.At.IsZero() || entry.At.Location() != time.UTC || !validID(entry.Actor) ||
 			(entry.AdmissionReason != "" && (entry.Cause != AdmissionRejected || entry.AttemptID != "")) {
@@ -206,7 +207,7 @@ func (i *leaseIndex) validProject(projectID contracts.ProjectID, project *projec
 			if entry.TaskID != "" || entry.Revision != 0 {
 				return false
 			}
-		case RevisionRecorded, RevisionConflict, RevisionObsoleted:
+		case RevisionRecorded, RevisionConflict, RevisionObsoleted, ValidationObserved, CandidatePublished:
 			task := project.Tasks[entry.TaskID]
 			if task == nil || task.Revisions[entry.Revision].Manifest.EventID != entry.EventID {
 				return false
@@ -236,6 +237,19 @@ func (i *leaseIndex) validProject(projectID contracts.ProjectID, project *projec
 				return false
 			}
 			staged[record.Manifest.Task] = true
+		case CandidateCanceled:
+			task := project.Tasks[entry.TaskID]
+			if task == nil {
+				return false
+			}
+			record := task.Revisions[entry.Revision]
+			revision := record.Manifest.Task
+			if !staged[revision] || canceled[revision] || record.Manifest.EventID != entry.EventID ||
+				record.Staged.PatchRef.Digest != entry.Digest ||
+				(record.State != contracts.Canceled && record.State != contracts.Obsolete) {
+				return false
+			}
+			canceled[revision] = true
 		default:
 			return false
 		}
@@ -257,6 +271,9 @@ func (i *leaseIndex) validProject(projectID contracts.ProjectID, project *projec
 			if (record.Staged != nil) != staged[record.Manifest.Task] {
 				return false
 			}
+			if record.Staged != nil && record.State == contracts.Canceled && !canceled[record.Manifest.Task] {
+				return false
+			}
 			for _, lease := range record.Attempts {
 				trace := history[lease.Identity.AttemptID]
 				if trace == nil || !trace.reserved || trace.bound != (lease.Receipt != nil) || trace.closed != (lease.EndedBy != "") {
@@ -265,7 +282,7 @@ func (i *leaseIndex) validProject(projectID contracts.ProjectID, project *projec
 			}
 		}
 	}
-	return true
+	return validPublicationHistory(project)
 }
 
 func (i *leaseIndex) validTask(projectID contracts.ProjectID, taskID contracts.TaskID, task *taskState, events map[contracts.EventID]EventRecord) bool {

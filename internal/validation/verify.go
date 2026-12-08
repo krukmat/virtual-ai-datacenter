@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"time"
 
@@ -34,16 +35,42 @@ var (
 // request. A successfully verified negative verdict is evidence of that verdict.
 // Publication must separately check live state and the current deadline.
 func Verify(ctx context.Context, request Request, reportPath string) (Report, error) {
+	verified, err := VerifyEvidence(ctx, request, reportPath)
+	return verified.report, err
+}
+
+// VerifiedReport retains the exact report bytes bound to the trusted request.
+// A zero value carries no authenticated evidence.
+type VerifiedReport struct {
+	request  Request
+	report   Report
+	contents []byte
+}
+
+// Evidence returns independent copies of the request, report, and authenticated bytes.
+func (verified VerifiedReport) Evidence() (Request, Report, []byte, bool) {
+	if verified.contents == nil {
+		return Request{}, Report{}, nil, false
+	}
+	report := verified.report
+	report.Checks = slices.Clone(report.Checks)
+	return verified.request.clone(), report, slices.Clone(verified.contents), true
+}
+
+// VerifyEvidence authenticates the report and retains its exact bytes for
+// consumers that must bind subsequent decisions to immutable evidence.
+func VerifyEvidence(ctx context.Context, request Request, reportPath string) (VerifiedReport, error) {
+	request = request.clone()
 	if err := validateReportRequest(request); err != nil {
-		return Report{}, fmt.Errorf("%w: %w", ErrInvalidReport, err)
+		return VerifiedReport{}, fmt.Errorf("%w: %w", ErrInvalidReport, err)
 	}
 	contents, err := readReport(reportPath)
 	if err != nil {
-		return Report{}, err
+		return VerifiedReport{}, err
 	}
 	timestamps, err := authenticateReport(ctx, request, contents)
 	if err != nil {
-		return Report{}, fmt.Errorf("%w: %w", ErrUnauthenticated, err)
+		return VerifiedReport{}, fmt.Errorf("%w: %w", ErrUnauthenticated, err)
 	}
 
 	// Parse and verify a single copy even if the original file is replaced.
@@ -51,18 +78,18 @@ func Verify(ctx context.Context, request Request, reportPath string) (Report, er
 	decoder := json.NewDecoder(bytes.NewReader(contents))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&report); err != nil {
-		return Report{}, fmt.Errorf("%w: malformed JSON", ErrInvalidReport)
+		return VerifiedReport{}, fmt.Errorf("%w: malformed JSON", ErrInvalidReport)
 	}
 	if err := decoder.Decode(new(json.RawMessage)); err != io.EOF {
-		return Report{}, fmt.Errorf("%w: unexpected trailing data", ErrInvalidReport)
+		return VerifiedReport{}, fmt.Errorf("%w: unexpected trailing data", ErrInvalidReport)
 	}
 	if err := checkReport(request, report); err != nil {
-		return Report{}, fmt.Errorf("%w: %w", ErrInvalidReport, err)
+		return VerifiedReport{}, fmt.Errorf("%w: %w", ErrInvalidReport, err)
 	}
 	if err := checkWitnesses(request, report, timestamps); err != nil {
-		return Report{}, err
+		return VerifiedReport{}, err
 	}
-	return report, nil
+	return VerifiedReport{request: request, report: report, contents: contents}, nil
 }
 
 func checkWitnesses(request Request, report Report, timestamps []time.Time) error {
@@ -106,14 +133,13 @@ func validateReportRequest(request Request) error {
 		return errors.New("unauthorized validation workflow identity")
 	}
 	candidate := request.Candidate
-	if request.ID == "" || candidate.Revision.ProjectID == "" || candidate.Revision.TaskID == "" ||
-		candidate.Revision.Revision == 0 || candidate.AttemptID == "" || candidate.Generation == 0 ||
+	if request.ID == "" || !completeCandidate(candidate) ||
 		request.Profile.ID == "" || request.Profile.Revision == 0 || request.Base.Repository == "" ||
 		!contracts.ValidCommitID(request.Base.Commit) || request.Deadline.IsZero() || requestHash(request) == (contracts.SHA256{}) {
 		return errors.New("incomplete validation request identity")
 	}
 	for _, ref := range []contracts.ArtifactRef{request.Patch, request.Snapshot, request.Acceptance.Recipe, request.Acceptance.Environment} {
-		if ref.Location == "" || ref.Digest == (contracts.SHA256{}) || ref.SizeBytes == 0 {
+		if !completeReference(ref) {
 			return errors.New("incomplete validation request artifact reference")
 		}
 	}
@@ -127,7 +153,16 @@ func validateReportRequest(request Request) error {
 		}
 		seen[check.ID] = true
 	}
-	return nil
+	return validateComposition(request)
+}
+
+func completeCandidate(candidate contracts.LeaseIdentity) bool {
+	return candidate.Revision.ProjectID != "" && candidate.Revision.TaskID != "" &&
+		candidate.Revision.Revision != 0 && candidate.AttemptID != "" && candidate.Generation != 0
+}
+
+func completeReference(ref contracts.ArtifactRef) bool {
+	return ref.Location != "" && ref.Digest != (contracts.SHA256{}) && ref.SizeBytes != 0
 }
 
 func positiveDecimal(value string) bool {

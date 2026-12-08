@@ -41,6 +41,18 @@ func TestPrepareSyntheticSource(t *testing.T) {
 		},
 	}
 	patch := "diff --git a/main.go b/main.go\n--- a/main.go\n+++ b/main.go\n@@ -1 +1 @@\n-base\n+fixture\n"
+	if err := os.WriteFile(filepath.Join(repo, "main.go"), []byte("fixture\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git("add", "--", "main.go")
+	tree := strings.TrimSpace(git("write-tree"))
+	composedCommit := git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+		"commit-tree", tree, "-p", string(base), "-m", "Compose synthetic changes")
+	git("read-tree", string(base))
+	composition := req
+	composition.Composition = &Composition{Commit: contracts.CommitID(strings.TrimSpace(composedCommit))}
+	wrongComposition := req
+	wrongComposition.Composition = &Composition{Commit: base}
 	wrongOperation := req
 	wrongOperation.Scope.Allowed = []contracts.AllowedChange{{Path: "main.go", Operations: []contracts.ChangeOperation{contracts.CreateFile}}}
 	wrongBase := req
@@ -68,6 +80,8 @@ func TestPrepareSyntheticSource(t *testing.T) {
 		accepted bool
 	}{
 		{"approved text change", req, patch, true},
+		{"matching composition tree", composition, patch, true},
+		{"different composition tree", wrongComposition, patch, false},
 		{"wrong checkout", wrongBase, patch, false},
 		{"undeclared protected file", req, patch + strings.ReplaceAll(patch, "main.go", "checks.txt"), false},
 		{"traversal prefix", req, strings.ReplaceAll(patch, "main.go", "../main.go"), false},

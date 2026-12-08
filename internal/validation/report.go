@@ -5,12 +5,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/krukmat/virtual-ai-datacenter/internal/contracts"
 	"github.com/krukmat/virtual-ai-datacenter/internal/profiles"
-	"github.com/krukmat/virtual-ai-datacenter/internal/store"
 )
 
 func SyntheticEnvironment() contracts.ArtifactRef {
@@ -44,16 +44,17 @@ type RunIdentity struct {
 }
 
 type Request struct {
-	ID         string
-	Candidate  store.LeaseIdentity
-	Profile    profiles.Ref
-	Snapshot   contracts.ArtifactRef
-	Base       contracts.GitBase
-	Patch      contracts.ArtifactRef
-	Scope      contracts.ChangeScope
-	Acceptance contracts.AcceptanceCriteria
-	Deadline   time.Time
-	Run        RunIdentity
+	ID          string
+	Candidate   contracts.LeaseIdentity
+	Profile     profiles.Ref
+	Snapshot    contracts.ArtifactRef
+	Base        contracts.GitBase
+	Patch       contracts.ArtifactRef
+	Scope       contracts.ChangeScope
+	Acceptance  contracts.AcceptanceCriteria
+	Deadline    time.Time
+	Run         RunIdentity
+	Composition *Composition `json:",omitempty"`
 }
 
 type CheckResult struct {
@@ -62,21 +63,36 @@ type CheckResult struct {
 }
 
 type Report struct {
-	RequestID   string                `json:"request_id"`
-	RequestHash contracts.SHA256      `json:"request_sha256"`
-	Candidate   store.LeaseIdentity   `json:"candidate"`
-	Profile     profiles.Ref          `json:"profile"`
-	Snapshot    contracts.ArtifactRef `json:"snapshot"`
-	Base        contracts.GitBase     `json:"base"`
-	Patch       contracts.ArtifactRef `json:"patch"`
-	Recipe      contracts.ArtifactRef `json:"recipe"`
-	Environment contracts.ArtifactRef `json:"environment"`
-	Run         RunIdentity           `json:"run"`
-	StartedAt   time.Time             `json:"started_at"`
-	FinishedAt  time.Time             `json:"finished_at"`
-	Verdict     Verdict               `json:"verdict"`
-	Checks      []CheckResult         `json:"checks"`
-	Reason      string                `json:"reason"`
+	RequestID   string                  `json:"request_id"`
+	RequestHash contracts.SHA256        `json:"request_sha256"`
+	Candidate   contracts.LeaseIdentity `json:"candidate"`
+	Profile     profiles.Ref            `json:"profile"`
+	Snapshot    contracts.ArtifactRef   `json:"snapshot"`
+	Base        contracts.GitBase       `json:"base"`
+	Patch       contracts.ArtifactRef   `json:"patch"`
+	Recipe      contracts.ArtifactRef   `json:"recipe"`
+	Environment contracts.ArtifactRef   `json:"environment"`
+	Run         RunIdentity             `json:"run"`
+	StartedAt   time.Time               `json:"started_at"`
+	FinishedAt  time.Time               `json:"finished_at"`
+	Verdict     Verdict                 `json:"verdict"`
+	Checks      []CheckResult           `json:"checks"`
+	Reason      string                  `json:"reason"`
+}
+
+func (request Request) clone() Request {
+	request.Scope.Allowed = slices.Clone(request.Scope.Allowed)
+	for i := range request.Scope.Allowed {
+		request.Scope.Allowed[i].Operations = slices.Clone(request.Scope.Allowed[i].Operations)
+	}
+	request.Scope.ProtectedPaths = slices.Clone(request.Scope.ProtectedPaths)
+	request.Acceptance.Checks = slices.Clone(request.Acceptance.Checks)
+	if request.Composition != nil {
+		composition := *request.Composition
+		composition.Members = slices.Clone(composition.Members)
+		request.Composition = &composition
+	}
+	return request
 }
 
 func newReport(request Request, started time.Time) Report {

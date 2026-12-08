@@ -26,11 +26,7 @@ const (
 	maxLeaseActorBytes = 128
 )
 
-type LeaseIdentity struct {
-	Revision   contracts.TaskRevision
-	AttemptID  string
-	Generation uint64
-}
+type LeaseIdentity = contracts.LeaseIdentity
 
 // Lease preserves one attempt and its exact request after the active lease ends.
 type Lease struct {
@@ -264,6 +260,11 @@ func (s *Store) CloseLease(identity LeaseIdentity, cause HistoryCause, actor str
 	return s.changeLease(func(state *storeState) (Lease, bool, error) {
 		project, task, record, lease, err := state.activeLease(identity)
 		if err != nil {
+			if cause == LeaseCanceled {
+				if staged, changed, ok := s.cancelStagedCandidate(state, identity, actor); ok {
+					return staged, changed, nil
+				}
+			}
 			previous := state.leases.attempts[identity.AttemptID]
 			if previous != nil && previous.Identity == identity && previous.EndedBy == cause {
 				return *previous, false, nil

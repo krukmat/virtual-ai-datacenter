@@ -36,3 +36,4 @@ gofmt -l cmd internal
 - [Base del framework y contratos de tipos](docs/design/W2-T1-FRAMEWORK-FOUNDATION.md)
 - [Adaptador nativo de AI Horde y evidencias](docs/design/W2-T2-AI-HORDE-NATIVE-API-ADAPTER.md)
 - [Certificación sintética de la validación aislada](docs/design/W4-T2-ISOLATED-VALIDATION.md)
+- [Publicación transaccional y gate de composición](docs/design/W4-T3-TRANSACTIONAL-PUBLICATION.md)

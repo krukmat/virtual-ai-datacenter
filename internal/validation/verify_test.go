@@ -10,7 +10,6 @@ import (
 
 	"github.com/krukmat/virtual-ai-datacenter/internal/contracts"
 	"github.com/krukmat/virtual-ai-datacenter/internal/profiles"
-	"github.com/krukmat/virtual-ai-datacenter/internal/store"
 )
 
 func matchingReport() (Request, Report) {
@@ -20,7 +19,7 @@ func matchingReport() (Request, Report) {
 	start := time.Date(2026, 12, 8, 8, 0, 0, 0, time.UTC)
 	request := Request{
 		ID: "synthetic-request", Deadline: start.Add(time.Minute),
-		Candidate: store.LeaseIdentity{
+		Candidate: contracts.LeaseIdentity{
 			Revision:  contracts.TaskRevision{ProjectID: "synthetic-project", TaskID: "synthetic-task", Revision: 1},
 			AttemptID: "synthetic-attempt", Generation: 1,
 		},

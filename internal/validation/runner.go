@@ -153,6 +153,11 @@ func prepareSource(ctx context.Context, scratch, repository string, request Requ
 	if !allowedEffect(diff, proposal.Files, request.Scope) {
 		return "", errRejectedPatch
 	}
+	if request.Composition != nil {
+		if err := checkComposedTree(ctx, repository, gitDir, request.Composition.Commit); err != nil {
+			return "", err
+		}
+	}
 
 	// The raw delta establishes the file mode and operation. Read the resulting
 	// blob from the index so symlinks, submodules, and Git filters never run.
@@ -165,6 +170,25 @@ func prepareSource(ctx context.Context, scratch, repository string, request Requ
 		return "", err
 	}
 	return source, os.WriteFile(filepath.Join(source, candidateSource), content, 0o444)
+}
+
+func checkComposedTree(ctx context.Context, repository, gitDir string, commit contracts.CommitID) error {
+	if !contracts.ValidCommitID(commit) {
+		return errRejectedPatch
+	}
+	resolved, err := gitOutput(ctx, nil, maxOutputBytes, "-C", repository, "show", "--no-patch", "--no-notes",
+		"--no-show-signature", "--format=%H%n%T", "--end-of-options", string(commit))
+	if err != nil {
+		return err
+	}
+	tree, err := gitOutput(ctx, nil, maxOutputBytes, gitDir, "write-tree")
+	if err != nil {
+		return err
+	}
+	if string(resolved) != string(commit)+"\n"+string(tree) {
+		return errRejectedPatch
+	}
+	return nil
 }
 
 func textPatchStats(stats []byte) bool {

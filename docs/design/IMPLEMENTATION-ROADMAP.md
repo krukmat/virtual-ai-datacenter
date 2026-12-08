@@ -24,7 +24,9 @@ Las flechas de dependencia de la tabla requieren que el predecesor pase su gate.
 | W3.T4 · Despacho y recuperación | W2.T4, W3.T3 | Reconciliar bajo concesión y retención comprobables. Carreras y resultados tardíos quedan excluidos en pruebas locales. |
 | W4.T1-B · Staging | W4.T1-A, W3.T4 | Referencia inmutable al candidato identificado y vigente, con límites y perímetro de almacenamiento. |
 | W4.T2 · Validación CI | W4.T1-B, CI y receta del proyecto | Identidad y atestación comprobables, receta fijada y aislamiento efectivo antes de ejecutar código. |
-| W4.T3 · Publicación | W4.T2, W3.T1-B3 | Publicación única y vigente, con evidencia autenticada y gate de composición. |
+| W4.T3-A · Publicación durable | W4.T1-B, contrato común W4.T3 | Vigencia, unicidad, idempotencia e invalidación bajo la misma transacción del almacén. |
+| W4.T3-B · Evidencia autenticada y composición | W4.T2, contrato común W4.T3 | Vinculación de la solicitud, los bytes exactos y el commit compuesto. |
+| W4.T3 · Gate integrado | W4.T3-A, W4.T3-B | Publicación y consumo del conjunto vigente con evidencia autenticada. |
 | W4.T4 · Auditoría | W4.T3 | Seguridad, contratos y trazabilidad contrastados con evidencia de implementación. |
 | W5.T1 · Certificación funcional | W4.T4, entorno autorizado | Flujo integrado con evidencia de seguridad, recuperación y aceptación. |
 | W5.T2 · Activación | W5.T1, perfil, instancia, pool, CI y autorización | Evidencia operativa de todos los gates. |
@@ -44,7 +46,9 @@ La oleada inicial ocupa las tres líneas solicitadas. El grafo puro W3.T2-A qued
 | 6 | W3.T3 | Filtros en la versión vigente del plan, con rechazos antes del transporte. |
 | 7 | W3.T4 | Recuperación y exclusión de resultados vencidos con transporte controlado. |
 | 8 | W4.T1-B | Staging y comprobación de referencia, ámbito y vigencia. |
-| 9–14 | W4.T2 → W4.T3 → W4.T4 → W5.T1 → W5.T2 → W5.T3 | Reapertura individual con evidencia del consumidor y autorización en los gates que la exigen. |
+| 9 | W4.T2 | Identidad, aislamiento y evidencia certificada con fixtures sintéticos. |
+| 10 | W4.T3-A y W4.T3-B en paralelo tras fijar el contrato común | Integración serial del almacén, gate conjunto y entrega de evidencia. |
+| 11–14 | W4.T4 → W5.T1 → W5.T2 → W5.T3 | Auditoría independiente y gates posteriores de certificación, activación y evaluación. |
 
 En la oleada 1, perfiles tiene `internal/profiles/`, persistencia tiene su documento de diseño y artefactos tiene `internal/artifacts/`. Integración es titular de `internal/contracts/patch.go`, `internal/horde/proposal.go`, README y este roadmap. La primera oleada fijó referencias explícitas de perfil, vigencia y revocación sin selección implícita, SHA-256 y bytes exactos, base Git inmutable, allowlist de rutas exactas y protección de subárbol por segmentos. La comprobación léxica de rutas se comparte sin alterar la interpretación del adaptador. La integración central revisa contratos y archivos, ejecuta las pruebas y publica en `main` sin ramas auxiliares.
 
@@ -165,3 +169,9 @@ El gate verificó reapertura y rechazo de bytes modificados, duplicado conflicti
 W4.T2 `████████ 8/8` grupos sintéticos verificados · Proyecto `████████████████░░░░░ 16/21`. Base `479369b`, ejecución CI en `29f645f`.
 
 GitHub Actions ejecutó la receta fijada en Docker restringido dentro de una VM hospedada. Otra VM atestó los informes. La verificación externa autenticó el commit, la ejecución, el intento y la evidencia de los ocho grupos. **GO para certificación sintética. NO_GO operativo.** W4.T3 conserva la publicación transaccional y el gate de composición. [Evidencia, reproducción y FODA](W4-T2-ISOLATED-VALIDATION.md)
+
+## Resultado de W4.T3 — publicación y composición
+
+W4.T3 `████ 4/4` · Proyecto `█████████████████░░░░ 17/21`. Base `6566949`. Gate integrado PASS en Go 1.26.5/APFS y revalidación `████████ 8/8` de la evidencia firmada de W4.T2.
+
+El almacén confirma una sola referencia por revisión vigente y guarda los informes autenticados y su decisión. El gate conjunto exige el PASS de la solicitud aprobada y coteja cada publicación actual bajo el mismo estado del almacén. W4.T4 queda elegible para la auditoría independiente asignada a ChatGPT. W5.T1 sigue condicionado al resultado de la auditoría y al entorno autorizado. **NO_GO operativo.** [Evidencia, reproducción y FODA](W4-T3-TRANSACTIONAL-PUBLICATION.md)

@@ -145,8 +145,9 @@ func (h *leaseHistory) observe(entry HistoryEntry, record RevisionRecord, lease 
 			return false
 		}
 		closedState := closedRevisionState(entry.Cause, record.Manifest.Budget.Deadline, entry.At)
-		if entry.Cause == LeaseCompleted && record.State == contracts.Accepted {
-			closedState = contracts.Accepted
+		if entry.Cause == LeaseCompleted &&
+			(record.State == contracts.Accepted || (record.State == contracts.Canceled && record.Staged != nil)) {
+			closedState = record.State
 		}
 		if record.latestLease().Identity == lease.Identity && record.State != contracts.Obsolete &&
 			record.State != contracts.Ready && record.State != closedState {
