@@ -1,6 +1,6 @@
 # Virtual AI Datacenter — Arquitectura de alto nivel
 
-Vista vigente del objetivo y flujo aprobados. Base documental: `88adcb8319423f37157cb0e286bb5c7e71930b1f`. [Contratos de W1](W1-T5-ARCHITECTURE-CLOSURE-AND-IMPLEMENTATION-PLAN.md) · [Roadmap vigente](IMPLEMENTATION-ROADMAP.md).
+Vista de la arquitectura base. La [ruta crítica de especialización vigente](SPECIALIZATION-ROADMAP.md) acota la primera entrega a lotes de parches independientes y una interfaz consumible; conserva el grafo y difiere el gate de composición multiparche de VDC. Los diagramas de composición y dependencias representan capacidades de la arquitectura, no el alcance certificado de la primera entrega. Base documental: `88adcb8319423f37157cb0e286bb5c7e71930b1f`. [Contratos de W1](W1-T5-ARCHITECTURE-CLOSURE-AND-IMPLEMENTATION-PLAN.md) · [Roadmap vigente](IMPLEMENTATION-ROADMAP.md).
 
 VDC es un framework para aprovechar capacidad ociosa de nodos heterogéneos en desarrollo de software distribuido. No compite con los modelos frontier ni pretende reemplazar el entorno de desarrollo del proyecto. Reutiliza AI Horde y el CI existente. Los diagramas describen la arquitectura objetivo, no una operación real ya certificada.
 
