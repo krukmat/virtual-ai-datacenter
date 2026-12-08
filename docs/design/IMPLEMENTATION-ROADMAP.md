@@ -175,3 +175,7 @@ GitHub Actions ejecutó la receta fijada en Docker restringido dentro de una VM 
 W4.T3 `████ 4/4` · Proyecto `█████████████████░░░░ 17/21`. Base `6566949`. Gate integrado PASS en Go 1.26.5/APFS y revalidación `████████ 8/8` de la evidencia firmada de W4.T2.
 
 El almacén confirma una sola referencia por revisión vigente y guarda los informes autenticados y su decisión. El gate conjunto exige el PASS de la solicitud aprobada y coteja cada publicación actual bajo el mismo estado del almacén. W4.T4 queda elegible para la auditoría independiente asignada a ChatGPT. W5.T1 sigue condicionado al resultado de la auditoría y al entorno autorizado. **NO_GO operativo.** [Evidencia, reproducción y FODA](W4-T3-TRANSACTIONAL-PUBLICATION.md)
+
+## Resultado de W4.T4 — auditoría independiente
+
+Auditoría estática completada; **NEEDS_CHANGES**, cierre 0/1 y correcciones 0/3. Proyecto 17/21, W4 3/4. [Informe de auditoría](W4-T4-INDEPENDENT-AUDIT.md). A01 incompatibilidad entre ExpectedResult y la receta certificada; A02 reserva y correlación de validación antes del efecto CI; A03 derivación del árbol compuesto y PASS atestado del nuevo contrato. Reapertura focal de W4.T4 con Codex para correcciones y ChatGPT para cierre independiente. No se amplía el alcance. W5.T1 bloqueada hasta superar el gate. **NO_GO operativo.**
