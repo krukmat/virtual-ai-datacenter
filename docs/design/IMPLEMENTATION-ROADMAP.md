@@ -80,6 +80,14 @@ Oleada 3 `█ 1/1` · W3.T1 `███░ 3/4` · Proyecto `██████�
 
 W3.T1-B2 tuvo una sola línea de escritura en `internal/store/`. La siguiente integración de dominio compartirá ese límite para evitar dos cambios simultáneos de esquema.
 
+## Punto de reanudación
+
+La oleada 3 se publicó en `3902013` y el corte anterior en `045d1a4`. Se comprobó que los 19 nodos de subtareas y sus dependencias forman un DAG de 14 oleadas de hasta tres líneas con sus gates externos. Tras la oleada 3, W3.T1-B3 es el único nodo listo para reevaluación por dependencia. Los cambios de perfiles y snapshots comparten el estado posterior a ese gate. [Diseño de persistencia](W3-T1-TRANSACTIONAL-PERSISTENCE.md)
+
+**NO_GO de ejecución de W3.T1-B3 en este tramo por presupuesto.** En el gate había 36 % restante de 5 h (reinicio 04:14) y 41 % semanal (10 de diciembre, 08:38), hora de Madrid. La oleada 3 consumió ocho puntos de la ventana de 5 h y dos de la semanal observados en el trabajo de este repositorio. La siguiente incluye más transiciones de estado, correlación y pruebas de carreras. La previsión conservadora de hasta 16 y cuatro puntos respectivamente alcanzaría el límite de 20 % restante en la ventana corta. El uso de la cuenta es compartido.
+
+La próxima verificación debe fijar la identidad de la concesión, el límite de bytes que deja margen para confirmar su cierre y la vinculación al cuerpo preparado. El gate requiere una sola reserva bajo contención, generación que nunca retrocede, correlación con los mismos bytes, y exclusión de resultados vencidos, cancelados u obsoletos. Se probará sobre el almacén publicado con fixtures locales. La activación sigue bajo el gate de W1.T5.
+
 ## FODA
 
 | Fortalezas | Oportunidades | Debilidades | Amenazas |
