@@ -1,5 +1,8 @@
 # W1.T2 — Model Capability & Accreditation Policy
 
+> **Política vigente desde 2026-12-08:** [ajuste CP3 — compatibilidad sin acreditación previa obligatoria](SPECIALIZATION-ROADMAP.md#ajuste-vigente-cp3--compatibilidad-sin-acreditación-previa-obligatoria-2026-12-08). Los requisitos de historial, elección de modelo y bloqueo por falta de acreditación de este documento son históricos para el alcance inicial. Se conservan autorización, compatibilidad, vigencia, revocación, correlación y validación independiente. No se habilita operación hasta el gate CP3-B.
+
+
 Status: PASS de diseño; NO_GO de acreditación operativa. Responsable: ChatGPT. Fecha: 2026-12-07.
 Base: [W1.T1](W1-T1-DISTRIBUTED-TASK-CONTRACT.md), [W0.T1](../audits/W0-T1-AI-HORDE-REUSABILITY-AUDIT.md), [SB1](../../SB1-Foundation.md), commit `6298edabd8c62bf23af0d916c19bb4b1ae823f60`. Este documento especifica la política de admisión por capacidades; prevalece sobre la regla universal de acreditación v1 de W1.T1 exclusivamente en ese punto. No modifica el manifiesto, la frontera de confianza ni la API de Horde.
 

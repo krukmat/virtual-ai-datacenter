@@ -1,5 +1,8 @@
 # W1.T3 — Assignment, rejection and recovery rules
 
+> **Política vigente desde 2026-12-08:** [ajuste CP3 — compatibilidad sin acreditación previa obligatoria](SPECIALIZATION-ROADMAP.md#ajuste-vigente-cp3--compatibilidad-sin-acreditación-previa-obligatoria-2026-12-08). Los requisitos de historial, elección de modelo y bloqueo por falta de acreditación de este documento son históricos para el alcance inicial. Se conservan autorización, compatibilidad, vigencia, revocación, correlación y validación independiente. No se habilita operación hasta el gate CP3-B.
+
+
 Status: PASS de diseño. Responsable: ChatGPT. Fecha: 2026-12-07.
 Dependencias: [W1.T1](W1-T1-DISTRIBUTED-TASK-CONTRACT.md), [W1.T2](W1-T2-MODEL-CAPABILITY-ACCREDITATION.md), [W0.T1](../audits/W0-T1-AI-HORDE-REUSABILITY-AUDIT.md). Esta especificación concreta las reglas ya previstas, no incorpora un scheduler o servicio independiente. AI Horde mantiene su matching nativo. VDC conserva la autoridad del proyecto.
 

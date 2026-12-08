@@ -1,6 +1,6 @@
 # virtual-ai-datacenter
 
-Virtual AI Datacenter (VDC) es un framework de desarrollo de software distribuido que coordina unidades de trabajo sobre capacidad ociosa de nodos heterogéneos. Reutiliza la API nativa de AI Horde para distribuir inferencia y el CI del proyecto para validar candidatos. Coordina dependencias, perfiles autorizados, recuperación y publicación verificable. El proyecto conserva la integración y el merge. Los modelos frontier y los orquestadores existentes pueden complementar el flujo. El alcance vigente se especializa en aceptar contribuciones verificables de capacidad voluntaria, sin construir otro orquestador generalista. [Ruta crítica y reutilización](docs/design/SPECIALIZATION-ROADMAP.md).
+Virtual AI Datacenter (VDC) es un framework de desarrollo de software distribuido que coordina unidades de trabajo sobre capacidad ociosa de nodos heterogéneos. Reutiliza la API nativa de AI Horde para distribuir inferencia y el CI del proyecto para validar candidatos. Coordina dependencias, compatibilidad y autorización de ejecución, recuperación y publicación verificable. La [política CP3 vigente](docs/design/SPECIALIZATION-ROADMAP.md#ajuste-vigente-cp3--compatibilidad-sin-acreditación-previa-obligatoria-2026-12-08) elimina la acreditación previa obligatoria en el alcance inicial; ajuste de implementación pendiente. El proyecto conserva la integración y el merge. Los modelos frontier y los orquestadores existentes pueden complementar el flujo. El alcance vigente se especializa en aceptar contribuciones verificables de capacidad voluntaria, sin construir otro orquestador generalista. [Ruta crítica y reutilización](docs/design/SPECIALIZATION-ROADMAP.md).
 
 ## Arquitectura de alto nivel
 
@@ -108,7 +108,7 @@ gh run watch RUN_ID --exit-status
 gh run download RUN_ID -n maintenance-publications-1
 ```
 
-El despacho de prueba usa un transporte controlado en memoria. El paso de activación operativa CP3 sigue bloqueado por los requisitos de autorización, perfil y capacidad del roadmap.
+El despacho de prueba usa un transporte controlado en memoria. La activación operativa CP3 sigue bloqueada hasta implementar el ajuste de admisión y verificar compatibilidad, autorización, capacidad y presupuesto. Las instrucciones actuales aún describen el código con perfiles aprobados; no simular acreditaciones.
 
 ## Diseño
 

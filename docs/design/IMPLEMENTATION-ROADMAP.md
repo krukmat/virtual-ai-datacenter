@@ -265,3 +265,7 @@ GOTOOLCHAIN=local GOPROXY=off go test -count=1 ./internal/store ./internal/valid
 | Semanal | 0–1 puntos | 0 puntos | 0–1 puntos | 27 % | 26–27 % |
 
 **Reanudación.** Cambios locales pendientes de publicar. Quedan A02, A03, la preparación del flujo integrado, la auditoría focal de W4.T4 y la aceptación de W5.T1. Medir ambas ventanas antes de reanudar. Si el reinicio de 5 h a las 14:50 deja margen suficiente en ambas ventanas, aplicar el proceso ordinario. La ventana semanal reinicia el 10 de diciembre a las 08:38. Horarios de Madrid. Con el saldo medido, la ejecución anticipada requiere aprobación explícita para el alcance pendiente. El extremo superior estimado es de 6 puntos adicionales en 5 h y 1 punto semanal. Registrar en esta ficha el alcance y el consumo aprobados si el operador concede la excepción.
+
+## Ajuste vigente de CP3 (2026-12-08)
+
+[Política y ruta crítica actualizadas](SPECIALIZATION-ROADMAP.md#ajuste-vigente-cp3--compatibilidad-sin-acreditación-previa-obligatoria-2026-12-08). Se elimina acreditación histórica obligatoria y selección manual de modelos para parches de bajo riesgo en el alcance inicial. CP1–CP2 PASS histórico, CP3-A ajuste focal pendiente, CP3-B/C bloqueadas. Sin nuevos componentes ni benchmarks. Las referencias previas a acreditación obligatoria, A03 y tareas del alcance histórico no constituyen nuevos encargos. NO_GO operativo.
