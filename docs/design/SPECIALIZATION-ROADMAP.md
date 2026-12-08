@@ -73,3 +73,16 @@ FODA: F: adaptador y control de confianza ya implementados, reutilización de AI
 - **Revisión independiente completada.** Identificó que el workflow debía recibir un candidato público reservado fuera de CI. Se incorporó el traspaso acotado al mismo workflow. Se reservó el run exacto en el almacén original, se transfirió el parche público de prueba y el informe atestado se verificó y publicó en ese almacén. Se cotejaron los bytes y SHA-256 del parche y del informe exportados. [Cambio](https://github.com/krukmat/virtual-ai-datacenter/commit/3c559fc) · [Run y atestación](https://github.com/krukmat/virtual-ai-datacenter/actions/runs/48094830320).
 
 Confianza de ejecución tras contrastar contratos y entorno: 92 % en CP1-A por las transacciones y la verificación de identidad existentes, 91 % en CP1-B por las pruebas de recuperación de transporte y 89 % en CP2 por reutilizar el workflow atestado y haber demostrado el recorrido local. La entrega acotada queda congelada después de los dos runs.
+
+## Aceptación funcional externa de CP2 (2026-12-08)
+
+Validación de dos parches independientes para `internal/plans/graph.go` sobre `33f9a2fa1a0ce5a37018ba1456b35408fe23e0fb`. Ambos compilaron con `go build ./internal/plans`. El fixture existente preparó cada candidato en un almacén independiente, con una sustitución temporal del parche propuesto. El workflow de la base ejecutó la receta aislada con las pruebas protegidas.
+
+| Candidato | Prueba existente `TestGraphOrdersAndFindsDependents` | CI hospedado | Resultado en el almacén |
+| --- | --- | --- | --- |
+| Correcto. Conserva el orden topológico al actualizar el grado de entrada. | PASS | [PASS y atestación](https://github.com/krukmat/virtual-ai-datacenter/actions/runs/48100478739) · [Informe exacto](evidence/graph-acceptance/pass-report.json) | ACEPTADA. El parche y el informe exportados coinciden byte a byte con los originales. [Publicación](evidence/graph-acceptance/publication.json) |
+| Incorrecto. Invierte el orden topológico y devuelve dependientes antes de sus dependencias. | FAIL en la aserción de orden de `graph_test.go:33` | [FAIL_CANDIDATE y atestación](https://github.com/krukmat/virtual-ai-datacenter/actions/runs/48100679105) · [Informe exacto](evidence/graph-acceptance/fail-report.json) | VALIDANDO. El publicador rechazó el informe autenticado y la exportación carece de publicación, parche e informe. [Resultado](evidence/graph-acceptance/rejected-publication.json) |
+
+Ambos informes se verificaron con `gh attestation verify` contra el workflow `isolated-validation.yml`, la referencia `refs/heads/main`, el SHA de base y el runner hospedado. Cada informe identifica la etiqueta pública `vdc-validation-<run_id>` por el ID de su ejecución. Confianza de ejecución ratificada del 95 %.
+
+**CP2 funcional aceptada. Desarrollo congelado.** Los parches se evaluaron fuera de `main`. El código productivo, las pruebas y el workflow de `main` conservan los bytes de la base.

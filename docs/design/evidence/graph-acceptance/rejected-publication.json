@@ -1,0 +1,12 @@
+{
+  "task": {
+    "ProjectID": "maintenance-example",
+    "TaskID": "plans",
+    "Revision": 1
+  },
+  "state": "VALIDANDO",
+  "publication": null,
+  "patch": null,
+  "report": null,
+  "rejection": "validation did not accept the staged candidate"
+}
