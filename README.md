@@ -2,6 +2,33 @@
 
 Virtual AI Datacenter (VDC) es un framework de desarrollo de software distribuido que coordina unidades de trabajo sobre capacidad ociosa de nodos heterogéneos. Reutiliza la API nativa de AI Horde para distribuir inferencia y el CI del proyecto para validar candidatos. Coordina dependencias, perfiles autorizados, recuperación y publicación verificable. El proyecto conserva la integración y el merge. Los modelos frontier pueden complementar el flujo.
 
+## Arquitectura de alto nivel
+
+```mermaid
+flowchart TB
+    P["Proyecto consumidor<br/>Plan, tareas y criterios de aceptación"]
+    F["Asistencia frontier opcional<br/>Fuera de VDC"]
+    V["Virtual AI Datacenter<br/>Dependencias, perfiles y coordinación"]
+    H["AI Horde<br/>API nativa, cola y matching"]
+    A["Nodo A<br/>CPU / modelo compatible"]
+    B["Nodo B<br/>GPU / modelo compatible"]
+    C["Nodo C<br/>Otro hardware / modelo compatible"]
+    CI["CI del proyecto<br/>Validación aislada"]
+    I["Proyecto consumidor<br/>Integración y merge"]
+    F -.-> P
+    P --> V
+    V -->|Tareas admitidas| H
+    H <-->|Trabajo y resultado| A
+    H <-->|Trabajo y resultado| B
+    H <-->|Trabajo y resultado| C
+    H -->|Propuestas de parche| V
+    V -->|Candidatos exactos| CI
+    CI -->|Informe autenticado| V
+    V -->|Resultados aceptados| I
+```
+
+[Diagramas de distribución, dependencias, validación y estado de ejecución](docs/design/HIGH-LEVEL-ARCHITECTURE.md). Arquitectura objetivo; el flujo integral está pendiente de certificación y la activación operativa sigue en NO_GO.
+
 ## Estructura
 
 - `internal/contracts/` contiene los tipos internos del manifiesto, los estados y la propuesta de parche. Las pruebas `*_test.go` están junto a los tipos.

@@ -2,7 +2,7 @@
 
 Fecha: 2026-12-07. Responsable de diseño y auditoría: ChatGPT. Implementación propuesta: Codex. Base revisada: `6298edabd8c62bf23af0d916c19bb4b1ae823f60`.
 
-La secuencia y la evidencia de ejecución se mantienen en el [roadmap de implementación](IMPLEMENTATION-ROADMAP.md).
+La secuencia y la evidencia de ejecución se mantienen en el [roadmap de implementación](IMPLEMENTATION-ROADMAP.md). La [vista de alto nivel vigente](HIGH-LEVEL-ARCHITECTURE.md) amplía el diagrama original sin modificar los contratos de esta decisión histórica.
 
 ## Decisión y alcance
 
