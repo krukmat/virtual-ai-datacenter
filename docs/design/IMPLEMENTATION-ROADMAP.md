@@ -246,3 +246,22 @@ FODA: F: adaptador, grafo, perfiles, almacén y CI disponibles; D: integración 
 ## Replanificación vigente — backend especializado (2026-12-08)
 
 La [ruta crítica de especialización](SPECIALIZATION-ROADMAP.md) sustituye la secuencia restante anterior. Conservar código y contratos, concentrar la entrega en CP1-A (validación utilizable + A01/A02), CP1-B (interfaz de lote) en paralelo y CP2 (aceptación integrada). A03 multiparche diferida, no resuelta; integración a cargo del consumidor y su CI. CP3 mantiene los gates de activación y evaluación del valor. Histórico 17/21; nueva entrega 0/3, CP3 bloqueada. **NO_GO operativo.** No añadir orquestación generalista ni repetir investigación.
+
+#### Checkpoint del issue #3 (2026-12-08)
+
+**Ficha de ejecución.** Clase `code`, tarea grande por la suite de aceptación, el gate de auditoría y la publicación. Cierre observable con A01–A03 verificados, PASS de W4.T4, aceptación distribuida de W5.T1 y evidencias publicadas en `main`. Estimación inicial de 2,16 millones de tokens medidos y 28 llamadas, basada en la mediana de la clase. Límite de tarea de 4,32 millones. Confianza global inicial registrada del 95 %. Ratificar la confianza estrictamente superior al 85 % para cada subtarea pendiente antes de iniciarla.
+
+`main` se sincronizó con `origin/main` en `88adcb8`. A01 implementado localmente con una regla compartida en `internal/contracts/manifest.go` entre `internal/store/admission.go` e `internal/validation/verify.go`. La regresión en `internal/store/admission_test.go` admite `SyntheticChecks()` y rechaza valores reservados o vacíos e IDs con espacios finales. Verificación focal aprobada en Go 1.26.5:
+
+```sh
+GOTOOLCHAIN=local GOPROXY=off go test -count=1 ./internal/store ./internal/validation -run 'TestAdmission|TestCheckReport|TestAttestationBindsRepositoryEventAndAttempt|TestPassRequiresTimelyWitness'
+```
+
+**Consumo estimado.** Cinco tareas de código comparables completadas en este proyecto registraron entre 4 y 7 puntos porcentuales en 5 h y entre 0 y 1 en la semana. El tramo medido del issue consumió 543.000 tokens y 15 llamadas. La previsión usa esos rangos y descuenta el consumo observado. Los contadores son compartidos y su resolución es de un punto porcentual.
+
+| Ventana | Coste del issue estimado | Coste observado | Coste pendiente estimado | Saldo al revisar la pausa | Saldo previsto sin reinicio |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 5 h | 4–7 puntos | 1 punto | 3–6 puntos | 20 % | 14–17 % |
+| Semanal | 0–1 puntos | 0 puntos | 0–1 puntos | 27 % | 26–27 % |
+
+**Reanudación.** Cambios locales pendientes de publicar. Quedan A02, A03, la preparación del flujo integrado, la auditoría focal de W4.T4 y la aceptación de W5.T1. Medir ambas ventanas antes de reanudar. Si el reinicio de 5 h a las 14:50 deja margen suficiente en ambas ventanas, aplicar el proceso ordinario. La ventana semanal reinicia el 10 de diciembre a las 08:38. Horarios de Madrid. Con el saldo medido, la ejecución anticipada requiere aprobación explícita para el alcance pendiente. El extremo superior estimado es de 6 puntos adicionales en 5 h y 1 punto semanal. Registrar en esta ficha el alcance y el consumo aprobados si el operador concede la excepción.
