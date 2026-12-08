@@ -148,10 +148,13 @@ func validateReportRequest(request Request) error {
 	}
 	seen := make(map[string]bool, len(request.Acceptance.Checks))
 	for _, check := range request.Acceptance.Checks {
-		if check.ID == "" || check.ExpectedResult == "" || check.ExpectedResult == "fail" || seen[check.ID] {
+		if check.ID == "" || !contracts.ValidExpectedResult(check.ExpectedResult) || seen[check.ID] {
 			return errors.New("invalid validation request acceptance checks")
 		}
 		seen[check.ID] = true
+	}
+	if request.Base.Repository == GoRepository {
+		return checkGoRecipe(request)
 	}
 	return validateComposition(request)
 }

@@ -2,6 +2,11 @@ name: Certify isolated validation
 
 on:
   workflow_dispatch:
+    inputs:
+      maintenance:
+        description: Run the public Go maintenance batch acceptance
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -29,6 +34,7 @@ jobs:
           test "$(docker info --format '{{.OSType}}/{{.Architecture}}')" = linux/x86_64
           docker pull docker.io/library/golang@sha256:0d327c83532d3cdeeeebab56ce85962bf09cb89545355b10207c7771b0c3713f
       - name: Resolve the GitHub attempt start
+        if: ${{ !inputs.maintenance }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -36,14 +42,34 @@ jobs:
           test -n "$started"
           printf 'VALIDATION_STARTED_AT=%s\n' "$started" >> "$GITHUB_ENV"
       - name: Exercise the synthetic fixtures
+        if: ${{ !inputs.maintenance }}
         env:
           GOTOOLCHAIN: local
           GOPROXY: 'off'
         run: go run ./cmd/certify-validation run "$RUNNER_TEMP/validation-reports"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: ${{ !inputs.maintenance }}
         with:
           name: synthetic-validation-${{ github.run_attempt }}
           path: ${{ runner.temp }}/validation-reports/*.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Accept the public Go maintenance batch in isolation
+        if: ${{ inputs.maintenance && github.run_attempt == 1 }}
+        env:
+          GOTOOLCHAIN: local
+          GOPROXY: 'off'
+          VDC_ACCEPTANCE_PHASE: prepare
+        run: |
+          export VDC_ACCEPTANCE_DIR="$RUNNER_TEMP/maintenance"
+          mkdir -m 700 "$VDC_ACCEPTANCE_DIR"
+          go test -count=1 -v ./cmd/vdc-batch -run '^TestMaintenanceBatch$'
+          go test -count=1 -v ./internal/store -run '^TestDispatchKnownIDNeverFallsBackToPost/result_at_expiry$'
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: ${{ inputs.maintenance }}
+        with:
+          name: maintenance-validation-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/maintenance/
           if-no-files-found: error
           retention-days: 7
 
@@ -58,8 +84,48 @@ jobs:
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          name: synthetic-validation-${{ github.run_attempt }}
+          name: ${{ inputs.maintenance && 'maintenance-validation' || 'synthetic-validation' }}-${{ github.run_attempt }}
           path: reports
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
-          subject-path: reports/*.json
+          subject-path: ${{ inputs.maintenance && 'reports/reports/*.json' || 'reports/*.json' }}
+
+  publish:
+    if: ${{ inputs.maintenance && github.run_attempt == 1 }}
+    needs: attest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      attestations: read
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.26.5'
+          cache: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: maintenance-validation-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/maintenance
+      - name: Verify the attested reports and publish each fixture independently
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GOTOOLCHAIN: local
+          GOPROXY: 'off'
+          VDC_ACCEPTANCE_PHASE: verify
+        run: |
+          export VDC_ACCEPTANCE_DIR="$RUNNER_TEMP/maintenance"
+          chmod 700 "$VDC_ACCEPTANCE_DIR/store"
+          chmod 600 "$VDC_ACCEPTANCE_DIR/store/state" "$VDC_ACCEPTANCE_DIR/store/lock"
+          go test -count=1 -v ./cmd/vdc-batch -run '^TestMaintenanceBatch$'
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: maintenance-publications-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/maintenance/publications.json
+          if-no-files-found: error
+          retention-days: 7

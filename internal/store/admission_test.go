@@ -10,7 +10,42 @@ import (
 	"github.com/krukmat/virtual-ai-datacenter/internal/contracts"
 	"github.com/krukmat/virtual-ai-datacenter/internal/horde"
 	"github.com/krukmat/virtual-ai-datacenter/internal/profiles"
+	"github.com/krukmat/virtual-ai-datacenter/internal/validation"
 )
+
+func TestAdmissionAcceptsExactRecipeResults(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		mutate func(*contracts.AcceptanceCheck)
+	}{
+		{name: "certified recipe"},
+		{name: "empty result", mutate: func(check *contracts.AcceptanceCheck) { check.ExpectedResult = "" }},
+		{name: "reserved failure", mutate: func(check *contracts.AcceptanceCheck) { check.ExpectedResult = "fail" }},
+		{name: "untrimmed ID", mutate: func(check *contracts.AcceptanceCheck) { check.ID += "\n" }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := newAdmissionFixture(t, func(f *admissionFixture) {
+				checks := validation.SyntheticChecks()
+				if test.mutate != nil {
+					test.mutate(&checks[1])
+				}
+				f.manifest.Acceptance.Checks = checks
+			})
+			prepared := fixture.prepare(t)
+			_, err := fixture.store.AdmitAndReserve(fixture.manifest.Task, "attempt", fixture.expiresAt, prepared, fixture.evidence, "scheduler")
+			if test.mutate == nil {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			var rejection *AdmissionError
+			if !errors.As(err, &rejection) || rejection.Reason != AdmissionInvalidManifest {
+				t.Fatalf("admission = %v, want invalid manifest", err)
+			}
+		})
+	}
+}
 
 func TestAdmissionBindsAccreditationSnapshotAndPreparedBody(t *testing.T) {
 	fixture := newAdmissionFixture(t, nil)

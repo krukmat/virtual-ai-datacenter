@@ -207,7 +207,7 @@ func (i *leaseIndex) validProject(projectID contracts.ProjectID, project *projec
 			if entry.TaskID != "" || entry.Revision != 0 {
 				return false
 			}
-		case RevisionRecorded, RevisionConflict, RevisionObsoleted, ValidationObserved, CandidatePublished:
+		case RevisionRecorded, RevisionConflict, RevisionObsoleted, ValidationReserved, ValidationObserved, CandidatePublished:
 			task := project.Tasks[entry.TaskID]
 			if task == nil || task.Revisions[entry.Revision].Manifest.EventID != entry.EventID {
 				return false

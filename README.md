@@ -55,6 +55,45 @@ gofmt -l cmd internal
 
 `go build` comprueba la compilación de la biblioteca. `go test` descubre las pruebas de contrato y `gofmt -l` devuelve una lista vacía con los archivos formateados. Las pruebas son locales y no requieren credenciales ni servicios. Los comandos se pueden ejecutar sin resolución de módulos externos con `GOTOOLCHAIN=local` y `GOPROXY=off`.
 
+## Lotes de mantenimiento verificables
+
+Desde la raíz, con Go 1.26.5, Git y `gh` autenticado, compila el CLI y reproduce el recorrido local con transporte simulado.
+
+```sh
+GOTOOLCHAIN=local GOPROXY=off go build -o /tmp/vdc-batch ./cmd/vdc-batch
+GOTOOLCHAIN=local GOPROXY=off go test -count=1 -v ./cmd/vdc-batch -run '^TestMaintenanceBatch$'
+```
+
+El JSON del lote contiene `Tasks`, cada una con `Manifest`, `Event`, `Messages` y `Artifacts`. El JSON de política lo prepara el operador de confianza. Contiene `Origin`, `Account`, `Actor`, `Profiles` aprobados y `Tasks` con las autorizaciones exactas, parámetros de solicitud y ventanas. Se usan los nombres de los campos Go, bytes en base64 y duraciones en nanosegundos. La prueba `TestMaintenanceBatch` produce ambos ejemplos. El proceso de despacho recibe la credencial por `VDC_HORDE_API_KEY`.
+
+```sh
+/tmp/vdc-batch run --store "$store" --batch "$batch" --policy "$policy"
+/tmp/vdc-batch resume --store "$store" --batch "$batch" --policy "$policy"
+/tmp/vdc-batch status --store "$store" --batch "$batch"
+/tmp/vdc-batch export --store "$store" --batch "$batch"
+```
+
+Usa un directorio dedicado en un sistema de archivos local. Cada invocación de despacho avanza hasta un intercambio por revisión. `resume` reutiliza los intentos persistidos. Si se interrumpió el registro inicial, repite `run` con las mismas entradas. La salida JSON informa estado y motivo por tarea. `export` incluye los bytes exactos del parche y del informe autenticado y los digests de su publicación vigente.
+
+El paso del operador de CI usa el intento original que aparece en `status`. Debe aportar por un canal de confianza el commit de `main` y el número de la ejecución manual hospedada, antes de ejecutar la receta. Los comandos comparten `--store`, `--project`, `--task`, `--revision` y `--attempt`.
+
+- `reserve-validation` recibe `--request`, `--ci-commit` y `--ci-run`. Mantiene una reserva por candidato y fija el primer intento de CI.
+- `validate` recibe `--repository` con el checkout en la base fijada y `--report` con una ruta nueva. Se ejecuta en el run hospedado reservado, con Git y la imagen Docker precargada.
+- `publish` recibe `--report` y `--contract`. Verifica la atestación de GitHub y publica el resultado contra el estado vigente del almacén.
+
+La receta inicial se limita al repositorio público VDC y a modificaciones de fuentes existentes en `internal/contracts` e `internal/plans`. Ejecuta los tests protegidos en el contenedor fijado, sin red ni credenciales. Cualquier transferencia a CI requiere autorización para publicar los datos. Antes de integrar un parche, el consumidor coteja su base con `git rev-parse HEAD`. Si el SHA cambia, prepara una nueva revisión y valida de nuevo con su CI antes del merge.
+
+Los mantenedores pueden reproducir el recorrido hospedado con datos públicos de prueba. La ejecución sube los manifiestos y los informes atestados como artefactos, y exporta las dos publicaciones en un artefacto separado.
+
+```sh
+gh workflow run isolated-validation.yml --ref main -f maintenance=true
+gh run list --workflow isolated-validation.yml --limit 5
+gh run watch RUN_ID --exit-status
+gh run download RUN_ID -n maintenance-publications-1
+```
+
+El despacho de prueba usa un transporte controlado en memoria. El paso de activación operativa CP3 sigue bloqueado por los requisitos de autorización, perfil y capacidad del roadmap.
+
 ## Diseño
 
 - [Roadmap de implementación y evidencias](docs/design/IMPLEMENTATION-ROADMAP.md)

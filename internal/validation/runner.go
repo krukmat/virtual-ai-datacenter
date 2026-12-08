@@ -40,8 +40,7 @@ func SyntheticChecks() []contracts.AcceptanceCheck {
 	}
 }
 
-// Execute checks the staged bytes without a working-tree checkout or candidate
-// execution on the host. This recipe builds only the synthetic main program.
+// Execute checks the staged bytes without candidate execution on the host.
 // A trusted CI job, outside Docker, records observations and handles signing.
 func Execute(ctx context.Context, repository string, request Request, proposal contracts.PatchProposal) (report Report) {
 	report = newReport(request, time.Now())
@@ -57,11 +56,17 @@ func Execute(ctx context.Context, repository string, request Request, proposal c
 	ctx, cancel := context.WithDeadline(ctx, request.Deadline)
 	defer cancel()
 
+	goRecipe := request.Base.Repository == GoRepository
 	checks := SyntheticChecks()
-	recipe := request.Acceptance.Recipe
-	if request.Acceptance.Environment != SyntheticEnvironment() || !slices.Equal(request.Acceptance.Checks, checks) ||
-		recipe.Location != request.Run.Repository+"/"+request.Run.Workflow+"@"+string(request.Run.Commit) ||
-		recipe.Digest == (contracts.SHA256{}) || recipe.SizeBytes == 0 {
+	if goRecipe {
+		checks = GoChecks()
+		if err := CheckGoRequest(request); err != nil || !matchesGoRecipeBlob(ctx, repository, request) {
+			report.Verdict, report.Reason = FailInfra, "unrecognized Go recipe or execution identity"
+			return report
+		}
+	} else if request.Acceptance.Environment != SyntheticEnvironment() || !slices.Equal(request.Acceptance.Checks, checks) ||
+		request.Acceptance.Recipe.Location != recipeLocation(request.Run) ||
+		request.Acceptance.Recipe.Digest == (contracts.SHA256{}) || request.Acceptance.Recipe.SizeBytes == 0 {
 		report.Verdict, report.Reason = FailInfra, "unrecognized recipe or environment"
 		return report
 	}
@@ -78,7 +83,15 @@ func Execute(ctx context.Context, repository string, request Request, proposal c
 	}
 	defer os.RemoveAll(scratch)
 
-	source, err := prepareSource(ctx, scratch, repository, request, proposal)
+	prepare := prepareSource
+	probeScript := isolationProbe + "\ntest -r /candidate/main.go"
+	checkRunner := runCheck
+	if goRecipe {
+		prepare = prepareGoSource
+		probeScript = isolationProbe + "\ntest -r /candidate/go.mod"
+		checkRunner = runGoCheck
+	}
+	source, err := prepare(ctx, scratch, repository, request, proposal)
 	if err != nil {
 		report.Verdict, report.Reason = FailInfra, "checkout unavailable"
 		if errors.Is(err, errRejectedPatch) {
@@ -87,13 +100,13 @@ func Execute(ctx context.Context, repository string, request Request, proposal c
 		return report
 	}
 	name := filepath.Base(scratch)
-	probe, err := runContainer(ctx, name, source, "/bin/sh", "-ec", isolationProbe)
+	probe, err := runContainer(ctx, name, source, "/bin/sh", "-ec", probeScript)
 	if err != nil || probe.exitCode != 0 || probe.overflow {
 		report.Verdict, report.Reason = FailInfra, "sandbox preflight failed"
 		return report
 	}
 	for _, check := range checks {
-		passed, err := runCheck(ctx, name, source, check)
+		passed, err := checkRunner(ctx, name, source, check)
 		if err != nil {
 			report.Verdict, report.Reason = FailInfra, "sandbox execution unavailable"
 			if errors.Is(err, errExecutionInterrupted) {
@@ -113,44 +126,11 @@ func Execute(ctx context.Context, repository string, request Request, proposal c
 }
 
 func prepareSource(ctx context.Context, scratch, repository string, request Request, proposal contracts.PatchProposal) (string, error) {
-	repository, err := filepath.Abs(repository)
+	gitDir, raw, err := patchIndex(ctx, scratch, repository, request, proposal)
 	if err != nil {
 		return "", err
 	}
-	head, err := gitOutput(ctx, nil, maxOutputBytes, "-C", repository, "rev-parse", "--verify", "HEAD^{commit}")
-	if err != nil {
-		return "", err
-	}
-	commit := string(request.Base.Commit)
-	if string(head) != commit+"\n" {
-		return "", errRejectedPatch
-	}
-	index := filepath.Join(scratch, "index.git")
-	if _, err := gitOutput(ctx, nil, maxOutputBytes, "init", "--bare", "--template=", index); err != nil {
-		return "", err
-	}
-	gitDir := "--git-dir=" + index
-	if _, err := gitOutput(ctx, nil, maxOutputBytes, gitDir, "fetch", "--no-tags", "--depth=1", "--no-recurse-submodules", repository, commit); err != nil {
-		return "", err
-	}
-	if _, err := gitOutput(ctx, nil, maxOutputBytes, gitDir, "read-tree", commit); err != nil {
-		return "", err
-	}
-	stats, err := gitOutput(ctx, strings.NewReader(proposal.Patch), maxOutputBytes, gitDir, "apply", "--numstat", "-z", "-")
-	if err != nil || !textPatchStats(stats) {
-		return "", errRejectedPatch
-	}
-	if _, err := gitOutput(ctx, strings.NewReader(proposal.Patch), maxOutputBytes, gitDir, "apply", "--cached", "--whitespace=nowarn", "-"); err != nil {
-		if ctx.Err() != nil {
-			return "", ctx.Err()
-		}
-		return "", errRejectedPatch
-	}
-	diff, err := gitOutput(ctx, nil, maxOutputBytes, gitDir, "diff", "--cached", "--raw", "-z", "--no-renames", "--no-ext-diff", commit, "--")
-	if err != nil {
-		return "", err
-	}
-	if !allowedEffect(diff, proposal.Files, request.Scope) {
+	if !allowedEffect(raw, proposal.Files, request.Scope) {
 		return "", errRejectedPatch
 	}
 	if request.Composition != nil {
@@ -158,9 +138,7 @@ func prepareSource(ctx context.Context, scratch, repository string, request Requ
 			return "", err
 		}
 	}
-
-	// The raw delta establishes the file mode and operation. Read the resulting
-	// blob from the index so symlinks, submodules, and Git filters never run.
+	// Read the resulting blob from the index. Git filters never run.
 	content, err := gitOutput(ctx, nil, maxSourceBytes, gitDir, "show", ":"+candidateSource)
 	if err != nil || !utf8.Valid(content) || bytes.ContainsRune(content, 0) {
 		return "", errRejectedPatch
@@ -170,6 +148,47 @@ func prepareSource(ctx context.Context, scratch, repository string, request Requ
 		return "", err
 	}
 	return source, os.WriteFile(filepath.Join(source, candidateSource), content, 0o444)
+}
+
+func patchIndex(ctx context.Context, scratch, repository string, request Request, proposal contracts.PatchProposal) (string, []byte, error) {
+	repository, err := filepath.Abs(repository)
+	if err != nil {
+		return "", nil, err
+	}
+	head, err := gitOutput(ctx, nil, maxOutputBytes, "-C", repository, "rev-parse", "--verify", "HEAD^{commit}")
+	if err != nil {
+		return "", nil, err
+	}
+	commit := string(request.Base.Commit)
+	if string(head) != commit+"\n" {
+		return "", nil, errRejectedPatch
+	}
+	index := filepath.Join(scratch, "index.git")
+	if _, err := gitOutput(ctx, nil, maxOutputBytes, "init", "--bare", "--template=", index); err != nil {
+		return "", nil, err
+	}
+	gitDir := "--git-dir=" + index
+	if _, err := gitOutput(ctx, nil, maxOutputBytes, gitDir, "fetch", "--no-tags", "--depth=1", "--no-recurse-submodules", repository, commit); err != nil {
+		return "", nil, err
+	}
+	if _, err := gitOutput(ctx, nil, maxOutputBytes, gitDir, "read-tree", commit); err != nil {
+		return "", nil, err
+	}
+	stats, err := gitOutput(ctx, strings.NewReader(proposal.Patch), maxOutputBytes, gitDir, "apply", "--numstat", "-z", "-")
+	if err != nil || !textPatchStats(stats, proposal.Files) {
+		return "", nil, errRejectedPatch
+	}
+	if _, err := gitOutput(ctx, strings.NewReader(proposal.Patch), maxOutputBytes, gitDir, "apply", "--cached", "--whitespace=nowarn", "-"); err != nil {
+		if ctx.Err() != nil {
+			return "", nil, ctx.Err()
+		}
+		return "", nil, errRejectedPatch
+	}
+	diff, err := gitOutput(ctx, nil, maxOutputBytes, gitDir, "diff", "--cached", "--raw", "-z", "--no-renames", "--no-ext-diff", commit, "--")
+	if err != nil {
+		return "", nil, err
+	}
+	return gitDir, diff, nil
 }
 
 func checkComposedTree(ctx context.Context, repository, gitDir string, commit contracts.CommitID) error {
@@ -191,12 +210,23 @@ func checkComposedTree(ctx context.Context, repository, gitDir string, commit co
 	return nil
 }
 
-func textPatchStats(stats []byte) bool {
-	added, statsLeft, okAdded := strings.Cut(string(stats), "\t")
-	deleted, path, okDeleted := strings.Cut(statsLeft, "\t")
-	_, addedErr := strconv.ParseUint(added, 10, 64)
-	_, deletedErr := strconv.ParseUint(deleted, 10, 64)
-	return okAdded && okDeleted && addedErr == nil && deletedErr == nil && path == candidateSource+"\x00"
+func textPatchStats(stats []byte, declared []string) bool {
+	entries := strings.Split(string(stats), "\x00")
+	if len(entries) != len(declared)+1 || entries[len(declared)] != "" {
+		return false
+	}
+	seen := make(map[string]bool, len(declared))
+	for _, entry := range entries[:len(declared)] {
+		added, rest, okAdded := strings.Cut(entry, "\t")
+		deleted, path, okDeleted := strings.Cut(rest, "\t")
+		_, addedErr := strconv.ParseUint(added, 10, 64)
+		_, deletedErr := strconv.ParseUint(deleted, 10, 64)
+		if !okAdded || !okDeleted || addedErr != nil || deletedErr != nil || !slices.Contains(declared, path) || seen[path] {
+			return false
+		}
+		seen[path] = true
+	}
+	return true
 }
 
 func allowedEffect(diff []byte, declared []string, scope contracts.ChangeScope) bool {
@@ -242,7 +272,7 @@ awk '$2=="/" && $4 ~ /^ro(,|$)/ {root=1} $2=="/candidate" && $4 ~ /^ro(,|$)/ {so
 [ "$(ls /sys/class/net)" = lo ]
 [ ! -S /var/run/docker.sock ]
 [ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}${GITHUB_TOKEN:-}${GH_TOKEN:-}" ]
-test -r /candidate/main.go && touch /tmp/probe
+touch /tmp/probe
 `
 
 const buildCandidate = `/usr/local/go/bin/go build -p 2 -trimpath -buildvcs=false -o /tmp/candidate /candidate/main.go`

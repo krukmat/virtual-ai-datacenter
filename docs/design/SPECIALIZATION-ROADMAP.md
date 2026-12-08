@@ -64,3 +64,11 @@ Histórico: 17/21 (81,0 %), W4 3/4, W5 0/3. Este porcentaje refleja hitos del pl
 FODA: F: adaptador y control de confianza ya implementados, reutilización de AI Horde y CI; D: ausencia de interfaz de consumo, receta sintética y acreditación real; O: mantenimiento distribuido y aportes a proyectos públicos, integración futura con orquestadores sin reemplazarlos; A: solapamiento funcional, escasez de workers adecuados, coste de verificación superior al ahorro, sobreingeniería. Confianza de completar esta replanificación documental 96 % estimada por inventario exacto y contratos disponibles.
 
 **GO para entrega funcional especializada CP1–CP2 con gates acotados. NO_GO para ampliar orquestación generalista, activar sin CP3 o afirmar business value comercial demostrado.** Sin cambios de código ni ejecución de inferencia en esta replanificación.
+
+## Evidencia del issue #3
+
+- **CP1-A implementada.** La admisión conserva `ExpectedResult` exacto. Para la receta Go, el almacén reserva una sola solicitud por candidato antes de ejecutar, conserva el run y su primer intento y verifica la reserva al publicar. Las regresiones focales cubren reapertura, digest, base, efecto, tests protegidos y rechazo de informe fuera de identidad o ventana.
+- **CP1-B implementada.** `vdc-batch` reutiliza eventos, snapshots, perfiles y despacho. La prueba local demuestra dos solicitudes nativas en curso, recuperación con el mismo cuerpo y clave de operación, y rechazo sin acreditación. El README registra los comandos de uso y el contrato JSON.
+- **CP2 en verificación.** La aceptación hospedada ejecuta y atesta dos informes Go, comprueba los rechazos y verifica dos publicaciones independientes. El resultado se acredita con el run y sus evidencias.
+
+Confianza de ejecución tras contrastar contratos y entorno: 92 % en CP1-A por las transacciones y la verificación de identidad existentes, 91 % en CP1-B por las pruebas de recuperación de transporte y 89 % en el recorrido hospedado de CP2 por reutilizar el workflow ya atestado y haber demostrado el recorrido local. La revisión focal y el resultado del run son gates de cierre.

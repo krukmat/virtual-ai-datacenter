@@ -19,6 +19,7 @@ type EventRecord struct {
 // RevisionRecord holds the immutable manifest and the observed revision state.
 type RevisionRecord struct {
 	Publication       *Publication            `json:"publication,omitempty"`
+	Validation        *validationReservation  `json:"validation_reservation,omitempty"`
 	ValidationReports []validationRecord      `json:"validation_reports,omitempty"`
 	Staged            *StagedCandidate        `json:"staged_candidate,omitempty"`
 	Manifest          contracts.TaskManifest  `json:"manifest"`
@@ -47,6 +48,7 @@ const (
 	LeaseUncertain       HistoryCause = "lease_uncertain"
 	CandidateStaged      HistoryCause = "candidate_staged"
 	CandidateCanceled    HistoryCause = "candidate_canceled"
+	ValidationReserved   HistoryCause = "validation_reserved"
 	ValidationObserved   HistoryCause = "validation_observed"
 	CandidatePublished   HistoryCause = "candidate_published"
 )

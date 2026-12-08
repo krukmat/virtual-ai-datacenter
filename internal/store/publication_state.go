@@ -10,6 +10,7 @@ import (
 
 type publicationTrace struct {
 	stagedAt  time.Time
+	reserved  bool
 	reports   int
 	decisions uint64
 	last      validation.Report
@@ -29,6 +30,7 @@ func (r validationRecord) report() (validation.Report, bool) {
 func validPublicationHistory(project *projectState) bool {
 	traces := make(map[contracts.TaskRevision]*publicationTrace)
 	validationIDs := make(map[string]bool)
+	reservations := make(map[string]contracts.TaskRevision)
 	invalidated := make(map[contracts.TaskRevision]bool)
 	for index, entry := range project.History {
 		key := contracts.TaskRevision{ProjectID: entry.ProjectID, TaskID: entry.TaskID, Revision: entry.Revision}
@@ -46,7 +48,7 @@ func validPublicationHistory(project *projectState) bool {
 				}
 				trace.inactive = true
 			}
-		case ValidationObserved, CandidatePublished:
+		case ValidationReserved, ValidationObserved, CandidatePublished:
 			task := project.Tasks[entry.TaskID]
 			if task == nil {
 				return false
@@ -56,13 +58,23 @@ func validPublicationHistory(project *projectState) bool {
 			if trace == nil || entry.At.Before(trace.stagedAt) || entry.EventID != record.Manifest.EventID {
 				return false
 			}
-			if entry.Cause == CandidatePublished {
+			if entry.Cause == ValidationReserved {
+				reserved := record.Validation
+				if reserved == nil || trace.inactive || trace.reserved || trace.reports != 0 ||
+					validationIDs[reserved.Request.ID] || reservations[reserved.Request.ID] != (contracts.TaskRevision{}) ||
+					!reserved.At.Equal(entry.At) || reserved.digest() != entry.Digest ||
+					!validValidationReservation(record, *reserved, trace.stagedAt) {
+					return false
+				}
+				trace.reserved = true
+				reservations[reserved.Request.ID] = key
+			} else if entry.Cause == CandidatePublished {
 				observed := entry
 				observed.Cause = ValidationObserved
 				if index == 0 || project.History[index-1] != observed || !validPublicationEntry(project, record, trace, entry) {
 					return false
 				}
-			} else if !trace.observeValidation(record, entry, validationIDs) {
+			} else if !trace.observeValidation(record, entry, validationIDs, reservations) {
 				return false
 			}
 		}
@@ -71,12 +83,12 @@ func validPublicationHistory(project *projectState) bool {
 		for _, record := range task.Revisions {
 			trace := traces[record.Manifest.Task]
 			if trace == nil {
-				if record.Publication != nil || len(record.ValidationReports) != 0 {
+				if record.Publication != nil || record.Validation != nil || len(record.ValidationReports) != 0 {
 					return false
 				}
 				continue
 			}
-			if trace.reports != len(record.ValidationReports) || trace.published != trace.confirmed ||
+			if trace.reserved != (record.Validation != nil) || trace.reports != len(record.ValidationReports) || trace.published != trace.confirmed ||
 				trace.confirmed != (record.Publication != nil) || (record.State == contracts.Accepted && !trace.confirmed) {
 				return false
 			}
@@ -85,13 +97,16 @@ func validPublicationHistory(project *projectState) bool {
 	return true
 }
 
-func (t *publicationTrace) observeValidation(record RevisionRecord, entry HistoryEntry, validationIDs map[string]bool) bool {
+func (t *publicationTrace) observeValidation(record RevisionRecord, entry HistoryEntry, validationIDs map[string]bool, reservations map[string]contracts.TaskRevision) bool {
 	if (t.published && !t.confirmed) || t.reports >= len(record.ValidationReports) {
 		return false
 	}
 	observed := record.ValidationReports[t.reports]
 	report, ok := observed.report()
+	owner, reserved := reservations[observed.Request.ID]
 	if !ok || record.Staged == nil || observed.Request.Composition != nil || observed.Request.Candidate.Revision != record.Manifest.Task ||
+		(reserved && owner != record.Manifest.Task) || (record.Validation != nil && !t.reserved) ||
+		!record.matchesValidationReservation(observed.Request, report) ||
 		validation.CheckReport(observed.Request, report) != nil || !observed.At.Equal(entry.At) ||
 		contentReference(observed.Bytes).Digest != entry.Digest ||
 		((observed.Contract == contracts.ArtifactRef{}) == (report.Verdict == validation.Pass)) {

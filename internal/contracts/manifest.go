@@ -4,6 +4,7 @@ package contracts
 import (
 	"crypto/sha256"
 	"time"
+	"unicode/utf8"
 )
 
 const ManifestVersion = 1
@@ -95,6 +96,11 @@ type ChangeScope struct {
 type AcceptanceCheck struct {
 	ID             string
 	ExpectedResult string
+}
+
+// ValidExpectedResult accepts exact UTF-8 output and reserves "fail" for failed checks.
+func ValidExpectedResult(result string) bool {
+	return result != "" && result != "fail" && utf8.ValidString(result)
 }
 
 type AcceptanceCriteria struct {

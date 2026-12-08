@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"time"
 
 	"github.com/krukmat/virtual-ai-datacenter/internal/contracts"
@@ -82,6 +83,14 @@ func (s *Store) PublishCandidate(evidence validation.VerifiedReport, outputContr
 		record, ok := task.Revisions[ordinal]
 		if !ok || record.Staged == nil {
 			outcome = ErrCandidateUnavailable
+			return false
+		}
+		if !record.matchesValidationReservation(request, report) {
+			outcome = ErrValidationMismatch
+			return false
+		}
+		if record.Validation == nil && project.containsValidationReservation(request.ID) {
+			outcome = ErrIdentityConflict
 			return false
 		}
 		reportRef := contentReference(payload)
@@ -249,6 +258,30 @@ func (s *Store) LookupPublication(revision contracts.TaskRevision) (Publication,
 		return Publication{}, ErrPublicationUnavailable
 	}
 	return currentPublication(project, task.Revisions[task.Current])
+}
+
+// LookupPublishedEvidence reads the original patch and verified report bytes
+// with the publication that authorizes their consumption.
+func (s *Store) LookupPublishedEvidence(revision contracts.TaskRevision) (Publication, []byte, []byte, error) {
+	state, err := s.readState()
+	if err != nil {
+		return Publication{}, nil, nil, err
+	}
+	project, task := state.findTask(revision)
+	if task == nil || task.Current != revision.Revision {
+		return Publication{}, nil, nil, ErrPublicationUnavailable
+	}
+	record := task.Revisions[task.Current]
+	publication, err := currentPublication(project, record)
+	if err != nil {
+		return Publication{}, nil, nil, err
+	}
+	for _, observation := range record.ValidationReports {
+		if observation.Decision == validationPublished && contentReference(observation.Bytes) == publication.Report {
+			return publication, []byte(record.Staged.Proposal.Patch), slices.Clone(observation.Bytes), nil
+		}
+	}
+	return Publication{}, nil, nil, ErrInvalidState
 }
 
 func currentPublication(project *projectState, record RevisionRecord) (Publication, error) {

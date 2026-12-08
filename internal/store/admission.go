@@ -189,7 +189,7 @@ func validAdmissionManifest(manifest contracts.TaskManifest) bool {
 	}
 	checks := make(map[string]bool, len(criteria.Checks))
 	for _, check := range criteria.Checks {
-		if !validID(check.ID) || !validID(check.ExpectedResult) || checks[check.ID] {
+		if !validID(check.ID) || !contracts.ValidExpectedResult(check.ExpectedResult) || checks[check.ID] {
 			return false
 		}
 		checks[check.ID] = true
