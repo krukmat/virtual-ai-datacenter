@@ -24,9 +24,26 @@ Contrato upstream contrastado directamente en [chat_requests.md, f2e60fa](https:
 
 No crear nuevos componentes, proveedor, servicio de descubrimiento, catálogo, benchmarks, pilotos ni acreditaciones. No exigir que todos los workers sirvan todos los modelos. El nombre del modelo sigue siendo un parámetro de la API nativa, no una elección estratégica. Preservar el límite de repositorio público VDC y receta Go existente. No rebajar la protección contra recorte de contexto para obtener más workers. No convertir una consulta de disponibilidad en un proyecto de investigación. Si la evidencia de R.1 no permite ampliar el pool, se conserva CP3-A y se detiene el proyecto operativo, sin iteraciones adicionales por defecto.
 
-**Progreso:** entrega funcional histórica 3/3; CP3-A PASS; CP3-R.1 y R.2 pendientes (R.2 condicional); CP3-B/C bloqueadas. Hitos principales 3/4 (75%, no ponderado). No se recertifica CP3-A por decreto.
+**Progreso:** entrega funcional histórica 3/3; CP3-A PASS; CP3-R.1 GO técnico con [evidencia de cobertura](#cp3-r1--cobertura-declarada-2026-12-08). R.2 pendiente de su ficha, confianza de ejecución y presupuesto; CP3-B/C bloqueadas. Hitos principales 3/4 (75%, no ponderado). No se recertifica CP3-A por decreto.
 
 FODA: F: matching nativo y parser/CI reutilizados; D: máximo cinco modelos y posible mayor tasa de rechazos; O: aprovechar workers heterogéneos sin exigir modelo común ni garantía de esquema redundante; A: sobrecoste del máximo de kudos, escasez de workers con protección de contexto, declaraciones obsoletas. **GO para R.1 y ajuste R.2 solo con evidencia objetiva de ampliación y confianza >85%. NO_GO para activar, relajar integridad de contexto o ampliar infraestructura.** No se ha ejecutado inferencia, GET vivo ni código en esta replanificación documental.
+
+### CP3-R.1 — Cobertura declarada (2026-12-08)
+
+**GO técnico para CP3-R.2 con `json_schema` y `strict: false`.** Con los mismos topes históricos de 65.536 tokens de contexto y 3.584 de salida, la cobertura declarada pasa de uno a cuatro workers distintos con tres nombres de modelo. Es el cambio mínimo de formato contemplado que supera el umbral de dos workers sin rebajar `conformance: strict` ni `context_fit: reject`. El parser de VDC seguirá exigiendo el esquema completo y seguiremos requiriendo CI independiente.
+
+| Formato de respuesta | 65.536 / 3.584, todos / hasta 5 modelos | 12.288 / 512, todos / hasta 5 modelos |
+| --- | ---: | ---: |
+| `json_schema`, `strict: true` | 1 / 1 | 1 / 1 |
+| `json_schema`, `strict: false` | 4 / 4 | 18 / 11 |
+| `json_object` | 4 / 4 | 18 / 11 |
+| Texto con instrucción JSON | 5 / 5 | 20 / 11 |
+
+La comparación conserva los extractos de las 19:57 CET como referencia histórica (44 online, 30 con chat y fuera de mantenimiento, uno con las tres capacidades estrictas). Los extractos conservados eran parciales y carecían del cruce completo por worker, modelo y formato. Se aplicó la excepción del issue #3 con un solo GET público de inventario. La respuesta de las 20:09:46 CET contiene 42 workers online y 29 con chat, fuera de mantenimiento y con declaraciones completas. [Datos reducidos y huella SHA-256 de la respuesta](evidence/horde-worker-coverage.json)
+
+Se deduplicó por identidad de worker y se usó el modelo de chat declarado y los límites de `chat.limits`. Cada fila exige `prompt_overflow_refused` y las capacidades de formato del contrato fijado arriba. Para la columna de hasta cinco modelos se sumaron los cinco grupos de workers más numerosos, con desempate por nombre de modelo. Los límites de 12.288 / 512 ilustran sensibilidad bajo los mismos filtros. El resultado mide cobertura declarada y permite formar pares concretos para autorización. La autorización efectiva, los topes de una tarea y el presupuesto calculado con el modelo más caro se comprueban por separado antes de cualquier envío. [Issue #3](https://github.com/krukmat/virtual-ai-datacenter/issues/3)
+
+Ficha R.1. Clase `code` por la ruta condicional y publicación. Cierre observable con recuento reproducible, decisión de formato y evidencia en `main`. Estimación restante al autorizar, 450.000 tokens contabilizados y 12 llamadas, con tope de +2 puntos en 5 h y +1 semanal. Base de la previsión: medición del inventario y publicación documental previas. Confianza de ejecución, 90 % en la recuperación de evidencia por el límite de una consulta, 95 % en el recuento con declaraciones completas y 95 % en la publicación con `main` sincronizada. R.2 requiere su propia estimación y confianza superior al 85 %. En R.1 solo se publicó evidencia documental. CP3-B/C siguen bloqueadas.
 
 ## Ajuste anterior CP3 — compatibilidad sin acreditación previa obligatoria (2026-12-08)
 

@@ -1,0 +1,56 @@
+{
+  "source": "https://aihorde.net/api/v2/workers?type=text",
+  "http_date": "Tue, 08 Dec 2026 19:09:46 GMT",
+  "raw_sha256": "915ce39428d7c0b85b975c8df96f7cee70bdc534342fc6345ec2354459801152",
+  "total": 42,
+  "online": 42,
+  "online_chat_without_maintenance": 29,
+  "with_complete_chat_declarations": 29,
+  "coverage_columns": ["workers", "workers_with_up_to_five_models", "model_ids"],
+  "coverage_by_context_and_output": {
+    "65536/3584": {
+      "json_schema_strict": [1, 1, ["Qwen/Qwen3.8-Flash-Next"]],
+      "json_schema": [4, 4, ["koboldcpp/G4-MeroMero-26B-A4B-it-uncensored-heretic", "Qwen/Qwen3.8-Flash-Next", "koboldcpp/Qwen4-35B-A3B"]],
+      "json_object": [4, 4, ["koboldcpp/G4-MeroMero-26B-A4B-it-uncensored-heretic", "Qwen/Qwen3.8-Flash-Next", "koboldcpp/Qwen4-35B-A3B"]],
+      "text": [5, 5, ["koboldcpp/G4-MeroMero-26B-A4B-it-uncensored-heretic", "Qwen/Qwen3.8-Flash-Next", "Qwen/Qwen4-35B-A3B", "koboldcpp/Qwen4-35B-A3B"]]
+    },
+    "12288/512": {
+      "json_schema_strict": [1, 1, ["Qwen/Qwen3.8-Flash-Next"]],
+      "json_schema": [18, 11, ["koboldcpp/G4-MeroMero-26B-A4B-it-uncensored-heretic", "koboldcpp/L3-8B-Stheno-v3.2", "koboldcpp/Llama-3.2-3B-Instruct", "koboldcpp/Rocinante-X-12B-v1", "Qwen/Qwen3.8-Flash-Next"]],
+      "json_object": [18, 11, ["koboldcpp/G4-MeroMero-26B-A4B-it-uncensored-heretic", "koboldcpp/L3-8B-Stheno-v3.2", "koboldcpp/Llama-3.2-3B-Instruct", "koboldcpp/Rocinante-X-12B-v1", "Qwen/Qwen3.8-Flash-Next"]],
+      "text": [20, 11, ["koboldcpp/G4-MeroMero-26B-A4B-it-uncensored-heretic", "koboldcpp/L3-8B-Stheno-v3.2", "koboldcpp/Llama-3.2-3B-Instruct", "koboldcpp/Rocinante-X-12B-v1", "Qwen/Qwen3.8-Flash-Next"]]
+    }
+  },
+  "worker_columns": ["worker_number", "chat_model_id", "chat_context", "chat_output", "relevant_features"],
+  "worker_chat_declarations": [
+    [1, "Qwen/Qwen3.8-Flash-Next", 65536, 3584, ["json_object", "json_schema", "prompt_overflow_refused", "structured_output_enforced"]],
+    [2, "Qwen/Qwen4-35B-A3B", 65536, 4096, ["prompt_overflow_refused"]],
+    [3, "koboldcpp/Apertus-v1.5-8B", 2048, 256, ["json_object", "json_schema", "prompt_overflow_refused"]],
+    [4, "koboldcpp/Cydonia-24B-v4zg-Q4_K_M", 32768, 2048, ["prompt_overflow_refused"]],
+    [5, "koboldcpp/G4-MeroMero-26B-A4B-it-uncensored-heretic", 65536, 4096, ["json_object", "json_schema", "prompt_overflow_refused"]],
+    [6, "koboldcpp/G4-MeroMero-26B-A4B-it-uncensored-heretic", 131072, 16384, ["json_object", "json_schema", "prompt_overflow_refused"]],
+    [7, "koboldcpp/G4-MeroMero-26B-A4B-it-uncensored-heretic", 24576, 2048, ["json_object", "json_schema", "prompt_overflow_refused"]],
+    [8, "koboldcpp/Gemma-4-E4B-it-Ultra-Uncensored-Heretic", 25600, 4096, ["json_object", "json_schema", "prompt_overflow_refused"]],
+    [9, "koboldcpp/L3-8B-Stheno-v3.2", 8192, 2048, ["json_object", "json_schema", "prompt_overflow_refused"]],
+    [10, "koboldcpp/L3-8B-Stheno-v3.2", 16384, 1024, ["json_object", "json_schema", "prompt_overflow_refused"]],
+    [11, "koboldcpp/L3-8B-Stheno-v3.2", 4096, 512, ["json_object", "json_schema", "prompt_overflow_refused"]],
+    [12, "koboldcpp/L3-8B-Stheno-v3.2", 12288, 512, ["json_object", "json_schema", "prompt_overflow_refused"]],
+    [13, "koboldcpp/L3-8B-Stheno-v3.2", 12288, 1024, ["json_object", "json_schema", "prompt_overflow_refused"]],
+    [14, "koboldcpp/L3-8B-Stheno-v3.2-Q4_K_S", 4096, 2048, ["json_object", "json_schema", "prompt_overflow_refused"]],
+    [15, "koboldcpp/LFM3-1.7B-Q8_0.gguf", 16384, 4096, ["json_object", "json_schema", "prompt_overflow_refused"]],
+    [16, "koboldcpp/Llama-3.2-3B-Instruct", 12288, 512, ["json_object", "json_schema", "prompt_overflow_refused"]],
+    [17, "koboldcpp/Llama-3.2-3B-Instruct", 12288, 512, ["json_object", "json_schema", "prompt_overflow_refused"]],
+    [18, "koboldcpp/Qwen3-0.6B", 2048, 512, ["json_object", "json_schema", "prompt_overflow_refused"]],
+    [19, "koboldcpp/Qwen3-0.6B", 8192, 512, ["json_object", "json_schema", "prompt_overflow_refused"]],
+    [20, "koboldcpp/Qwen3-1.7B", 2048, 512, ["json_object", "json_schema", "prompt_overflow_refused"]],
+    [21, "koboldcpp/Qwen3-VL-8B-Instruct-Q4_K_S", 16384, 2048, ["json_object", "json_schema", "prompt_overflow_refused"]],
+    [22, "koboldcpp/Qwen3.5-35B-A3B-heretic-v2", 32768, 2048, ["json_object", "json_schema", "prompt_overflow_refused"]],
+    [23, "koboldcpp/Qwen4-35B-A3B", 170000, 4096, ["json_object", "json_schema", "prompt_overflow_refused"]],
+    [24, "koboldcpp/Qwen_Qwen3-0.6B-IQ4_XS", 8192, 512, ["json_object", "json_schema", "prompt_overflow_refused"]],
+    [25, "koboldcpp/Rocinante-X-12B-v1", 16384, 768, ["json_object", "json_schema", "prompt_overflow_refused"]],
+    [26, "koboldcpp/Rocinante-X-12B-v1", 16384, 512, ["json_object", "json_schema", "prompt_overflow_refused"]],
+    [27, "koboldcpp/debug-Gemma-4-E2B-it-ARA-Abliterated.i1", 16384, 2048, ["json_object", "json_schema", "prompt_overflow_refused"]],
+    [28, "koboldcpp/gemma-4-E4B-it", 24576, 2048, ["json_object", "json_schema", "prompt_overflow_refused"]],
+    [29, "koboldcpp/hamzah0asadullah/Schauspieler-1B", 10240, 512, ["json_object", "json_schema", "prompt_overflow_refused"]]
+  ]
+}
