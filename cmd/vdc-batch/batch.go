@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -38,6 +39,7 @@ type taskAuthorization struct {
 	PublicInput                    bool
 	Request                        horde.Request
 	AvailableWorkers               []string
+	ModelKudos                     map[string]int `json:",omitempty"`
 	InputTokens, ContextMargin     uint64
 	QueueWindow, DataRetention     time.Duration
 	ReplayRetention, LeaseDuration time.Duration
@@ -82,8 +84,9 @@ func (policy batchPolicy) authorizations() (map[contracts.TaskRevision]taskAutho
 		if _, exists := authorizations[item.Task]; exists {
 			return nil, errors.New("operator policy defines more than one authorization for a revision")
 		}
-		if item.Request.OperationKey != "" || len(item.Request.Messages) != 0 || item.LeaseDuration <= 0 {
-			return nil, errors.New("operator authorization requires a positive lease duration and leaves operation identity and messages to the coordinator")
+		if item.Request.OperationKey != "" || len(item.Request.Messages) != 0 ||
+			len(item.Request.Models) != 0 || len(item.Request.WorkerModels) != 0 || item.LeaseDuration <= 0 {
+			return nil, errors.New("operator authorization requires a positive lease duration and leaves operation identity, messages and model alternatives to the coordinator")
 		}
 		authorizations[item.Task] = item
 	}
@@ -165,7 +168,7 @@ func advanceTask(ctx context.Context, coordinator *store.Store, client *horde.Cl
 	attempt := batchAttemptID(manifest.Task)
 	lease, err := coordinator.LookupLease(manifest.Task, attempt)
 	if errors.Is(err, store.ErrLeaseNotFound) && len(record.Attempts) == 0 {
-		lease, err = reserveTask(coordinator, client, authorization, profile, pinned, attempt, actor)
+		lease, err = reserveTask(coordinator, client, authorization, profile, manifest, pinned, attempt, actor)
 		if errors.Is(err, store.ErrIdentityConflict) || errors.Is(err, store.ErrLeaseIneligible) {
 			// A competing invocation may have reserved this same revision.
 			if known, findErr := coordinator.LookupLease(manifest.Task, attempt); findErr == nil {
@@ -177,7 +180,7 @@ func advanceTask(ctx context.Context, coordinator *store.Store, client *horde.Cl
 		return reasonFor(err, "RESERVATION_UNAVAILABLE")
 	}
 	if lease.Profile != authorization.Profile || lease.Snapshot != pinned.Ref ||
-		!matchesAuthorizedRequest(client, authorization.Request, pinned.Messages, lease) {
+		!matchesAuthorizedRequest(client, authorization, pinned.Messages, lease) {
 		return "AUTHORIZATION_MISMATCH"
 	}
 	if lease.EndedBy != "" {
@@ -195,9 +198,18 @@ func advanceTask(ctx context.Context, coordinator *store.Store, client *horde.Cl
 	return ""
 }
 
-func matchesAuthorizedRequest(client *horde.Client, request horde.Request, messages []horde.Message, lease store.Lease) bool {
-	if request.Model == "" {
-		request.Model = lease.Request.Model
+func matchesAuthorizedRequest(client *horde.Client, authorization taskAuthorization, messages []horde.Message, lease store.Lease) bool {
+	request, frozen := authorization.Request, lease.Request
+	if len(frozen.Models) != 0 {
+		quote, ok := horde.MaxModelKudos(frozen.Models, authorization.ModelKudos)
+		if !ok || quote > frozen.MaxKudos || frozen.MaxKudos > request.MaxKudos ||
+			slices.ContainsFunc(frozen.WorkerIDs, func(worker string) bool { return !slices.Contains(request.WorkerIDs, worker) }) {
+			return false
+		}
+		request.Models, request.WorkerModels = frozen.Models, frozen.WorkerModels
+		request.WorkerIDs, request.MaxKudos = frozen.WorkerIDs, frozen.MaxKudos
+	} else if request.Model == "" {
+		request.Model = frozen.Model
 	}
 	request.OperationKey = lease.Request.OperationKey
 	request.Messages = messages
@@ -211,7 +223,7 @@ func matchesAuthorizedRequest(client *horde.Client, request horde.Request, messa
 }
 
 func reserveTask(coordinator *store.Store, client *horde.Client, authorization taskAuthorization,
-	profile profiles.Profile, pinned store.ExecutionSnapshot, attempt, actor string) (store.Lease, error) {
+	profile profiles.Profile, manifest contracts.TaskManifest, pinned store.ExecutionSnapshot, attempt, actor string) (store.Lease, error) {
 	request := authorization.Request
 	if profile.Compatibility == nil {
 		if request.Model != "" && request.Model != profile.Variant.Model {
@@ -226,12 +238,9 @@ func reserveTask(coordinator *store.Store, client *horde.Client, authorization t
 		if request.MaxContextLength <= 0 || request.MaxCompletionTokens <= 0 {
 			return store.Lease{}, store.ErrInvalidInput
 		}
-		models := profile.CompatibleModels(destination.Instance, destination.Account, request.WorkerIDs,
-			uint64(request.MaxContextLength), uint64(request.MaxCompletionTokens))
-		if len(models) == 0 {
-			return store.Lease{}, store.ErrModelIncompatible
+		if err := selectModelOptions(&request, authorization, profile, manifest, destination); err != nil {
+			return store.Lease{}, err
 		}
-		request.Model = models[0]
 	}
 	request.OperationKey = horde.NewOperationKey()
 	request.Messages = pinned.Messages
@@ -242,7 +251,7 @@ func reserveTask(coordinator *store.Store, client *horde.Client, authorization t
 	evidence := store.AdmissionEvidence{
 		PlanRevision: pinned.PlanRevision, Snapshot: pinned.Ref, Profile: authorization.Profile,
 		Variant: profile.Variant, PublicInput: authorization.PublicInput, Destination: prepared.Metadata().Destination,
-		AvailableWorkers: authorization.AvailableWorkers, InputTokens: authorization.InputTokens,
+		AvailableWorkers: authorization.AvailableWorkers, ModelKudos: authorization.ModelKudos, InputTokens: authorization.InputTokens,
 		ContextMargin: authorization.ContextMargin, QueueWindow: authorization.QueueWindow,
 		DataRetention: authorization.DataRetention, ReplayRetention: authorization.ReplayRetention,
 	}

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,7 +25,10 @@ import (
 	"github.com/krukmat/virtual-ai-datacenter/internal/validation"
 )
 
-const maintenanceWorker = "0dd00000-0000-0000-0000-000000000006"
+const (
+	maintenanceWorker = "0dd00000-0000-0000-0000-000000000006"
+	alternativeWorker = "0dd00000-0000-0000-0000-000000000007"
+)
 
 var maintenanceFiles = []string{"internal/contracts/patch.go", "internal/plans/graph.go"}
 
@@ -76,6 +80,9 @@ func (f maintenanceFixture) stage(t *testing.T) {
 	if first[2].Reason == "" || first[2].State == contracts.InProgress || transport.posts["contracts"] != 1 || transport.posts["plans"] != 1 {
 		t.Fatalf("admission and first transport exchange: %+v, posts=%v", first, transport.posts)
 	}
+	// A changed availability observation must not alter an already frozen POST.
+	policy.Tasks[0].AvailableWorkers = []string{maintenanceWorker}
+	maintenanceJSON(t, f.path("policy.json"), policy)
 	second := f.cli(t, transport, "resume")
 	if second[0].State != contracts.InProgress || second[1].State != contracts.InProgress || transport.posts["contracts"] != 2 || transport.posts["plans"] != 1 {
 		t.Fatalf("expected two active requests after exact replay: %+v, posts=%v", second, transport.posts)
@@ -86,8 +93,17 @@ func (f maintenanceFixture) stage(t *testing.T) {
 	}
 	task := input.Tasks[0].Manifest.Task
 	lease, err := s.LookupLease(task, batchAttemptID(task))
-	if err != nil || lease.Profile != policy.Profiles[1].Ref || lease.Request.Model != "fixture-model" {
-		t.Fatalf("expected the first compatible model on the durable lease: %+v, %v", lease.Request, err)
+	expectedPairs := []horde.WorkerModel{
+		{WorkerID: alternativeWorker, Model: "alternative-model"},
+		{WorkerID: maintenanceWorker, Model: "fixture-model"},
+	}
+	if err != nil || lease.Profile != policy.Profiles[1].Ref || lease.Request.Model != "" ||
+		!slices.Equal(lease.Request.Models, []string{"alternative-model", "fixture-model"}) ||
+		!slices.Equal(lease.Request.WorkerIDs, []string{maintenanceWorker, alternativeWorker}) ||
+		!slices.Equal(lease.Request.WorkerModels, expectedPairs) ||
+		lease.Request.ResponseMode != horde.JSONSchemaNonStrict || lease.Request.MaxKudos != 4 ||
+		lease.Body != transport.submitted["contracts"] {
+		t.Fatalf("expected both disjoint pairs, worst quote and exact bytes on the durable lease: %+v, %v", lease.Request, err)
 	}
 	approved, err := s.LookupProfile(task.ProjectID, lease.Profile)
 	if err != nil || approved.Compatibility == nil || approved.Variant != (profiles.Variant{}) || approved.Evidence.N != 0 {
@@ -114,7 +130,7 @@ func (f maintenanceFixture) stage(t *testing.T) {
 		}
 	}
 	maintenanceJSON(t, f.path("candidates.json"), third[:2])
-	t.Log("compatible and accredited approvals dispatched, exact replay recovered, both staged; unauthorized task rejected")
+	t.Log("disjoint worker models and accredited approval dispatched, exact replay recovered, both staged; unauthorized task rejected")
 }
 
 func (f maintenanceFixture) inputs(t *testing.T) (batchInput, batchPolicy) {
@@ -122,7 +138,7 @@ func (f maintenanceFixture) inputs(t *testing.T) (batchInput, batchPolicy) {
 	now := time.Now().UTC()
 	policy := batchPolicy{Origin: "https://horde.example", Account: "maintenance-fixture", Actor: "fixture-owner"}
 	dataPolicy := contracts.DataPolicy{MaxRetention: time.Hour, Destinations: []contracts.InferenceDestination{
-		{ServiceID: policy.Origin, WorkerIDs: []string{maintenanceWorker}},
+		{ServiceID: policy.Origin, WorkerIDs: []string{maintenanceWorker, alternativeWorker}},
 	}}
 	policyRef := maintenanceRef("fixture:public-policy", []byte("public fixtures only"))
 	profile := profiles.Profile{
@@ -139,13 +155,15 @@ func (f maintenanceFixture) inputs(t *testing.T) (batchInput, batchPolicy) {
 	option := profiles.CapabilityObservation{
 		Source: "fixture:capabilities", ObservedAt: profile.Approval.ApprovedAt,
 		ServiceID: policy.Origin, WorkerID: maintenanceWorker, Model: "fixture-model",
-		MaxContextTokens: 256, MaxOutputTokens: 64, SupportsChat: true, SupportsStrictSchema: true, Available: true,
+		MaxContextTokens: 256, MaxOutputTokens: 64, SupportsChat: true, Available: true,
+		SupportsJSONSchema: true, RefusesPromptOverflow: true,
 	}
-	later, unsupported := option, option
-	later.Model = "z-fixture-model"
-	unsupported.Model, unsupported.SupportsStrictSchema = "a-fixture-model", false
+	alternative, missingOverflow, tooExpensive := option, option, option
+	alternative.WorkerID, alternative.Model = alternativeWorker, "alternative-model"
+	missingOverflow.Model, missingOverflow.RefusesPromptOverflow = "missing-overflow", false
+	tooExpensive.Model = "too-expensive"
 	compatible.Compatibility = &profiles.Compatibility{
-		Account: policy.Account, Observations: []profiles.CapabilityObservation{later, unsupported, option},
+		Account: policy.Account, Observations: []profiles.CapabilityObservation{option, missingOverflow, tooExpensive, alternative},
 	}
 	policy.Profiles = []profiles.Profile{profile, compatible}
 	workflow := maintenanceGit(t, f.repository, "show", string(f.identity.Commit)+":"+validation.Workflow)
@@ -176,6 +194,11 @@ func (f maintenanceFixture) inputs(t *testing.T) (batchInput, batchPolicy) {
 			DataRetention: time.Hour, ReplayRetention: time.Minute, LeaseDuration: 90 * time.Second}
 		if name == "contracts" {
 			authorization.Profile, authorization.PublicInput = compatible.Ref, true
+			authorization.Request.WorkerIDs = []string{alternativeWorker, maintenanceWorker}
+			authorization.AvailableWorkers = authorization.Request.WorkerIDs
+			authorization.ModelKudos = map[string]int{
+				"fixture-model": 2, "alternative-model": 4, "missing-overflow": 1, "too-expensive": 6,
+			}
 		}
 		policy.Tasks = append(policy.Tasks, authorization)
 		lines := strings.SplitN(string(maintenanceGit(t, f.repository, "show", string(f.identity.Commit)+":"+path)), "\n", 4)
@@ -390,7 +413,11 @@ func (tr *maintenanceTransport) RoundTrip(request *http.Request) (*http.Response
 		if err != nil {
 			return nil, err
 		}
-		return maintenanceResponse(fmt.Sprintf(`{"done":true,"faulted":false,"is_possible":true,"context_adjustments":null,"generations":[{"state":"ok","finish_reason":"stop","worker_id":%q,"model":"fixture-model","message":{"role":"assistant","content":%q}}]}`, maintenanceWorker, encoded)), nil
+		worker, model := maintenanceWorker, "fixture-model"
+		if name == "contracts" {
+			worker, model = alternativeWorker, "alternative-model"
+		}
+		return maintenanceResponse(fmt.Sprintf(`{"done":true,"faulted":false,"is_possible":true,"context_adjustments":null,"generations":[{"state":"ok","finish_reason":"stop","worker_id":%q,"model":%q,"message":{"role":"assistant","content":%q}}]}`, worker, model, encoded)), nil
 	}
 	return nil, errors.New("unexpected fixture receipt")
 }

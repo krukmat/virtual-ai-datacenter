@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -18,19 +19,14 @@ const (
 	ObservedProvenance = "horde_reported"
 )
 
-const proposalFormat = `{
-	"type": "json_schema",
-	"json_schema": {
-		"name": "` + PatchResultFormat + `",
-		"strict": true,
-		"schema": {
-			"type": "object",
-			"properties": {"patch": {"type": "string"}, "files": {"type": "array", "items": {"type": "string"}}},
-			"required": ["patch", "files"],
-			"additionalProperties": false
-		}
-	}
-}`
+const JSONSchemaNonStrict = "json_schema_non_strict"
+
+func proposalFormat(strict bool) json.RawMessage {
+	return json.RawMessage(`{"type":"json_schema","json_schema":{"name":"` + PatchResultFormat +
+		`","strict":` + strconv.FormatBool(strict) + `,"schema":{"type":"object",` +
+		`"properties":{"patch":{"type":"string"},"files":{"type":"array","items":{"type":"string"}}},` +
+		`"required":["patch","files"],"additionalProperties":false}}}`)
+}
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
@@ -49,16 +45,38 @@ type Message struct {
 	Content string `json:"content"`
 }
 
-// Request holds the model, workers and limits selected by the caller for one attempt.
+// WorkerModel identifies a declared and authorized combination within an attempt.
+type WorkerModel struct {
+	WorkerID string
+	Model    string
+}
+
+// Request holds the alternatives, workers and limits authorized for one attempt.
 type Request struct {
 	OperationKey        string
 	Model               string
+	Models              []string
+	WorkerModels        []WorkerModel
 	Messages            []Message
 	WorkerIDs           []string
 	MaxCompletionTokens int
 	MaxContextLength    int
 	MaxKudos            int
 	MaxPatchBytes       int
+}
+
+// MaxModelKudos returns the conservative quote for a list of alternatives.
+// Each model needs a positive quote for the same request limits.
+func MaxModelKudos(models []string, quotes map[string]int) (int, bool) {
+	maximum := 0
+	for _, model := range models {
+		quote := quotes[model]
+		if quote <= 0 {
+			return 0, false
+		}
+		maximum = max(maximum, quote)
+	}
+	return maximum, maximum > 0
 }
 
 // Destination identifies the instance and submitting account without its API key.
@@ -69,15 +87,8 @@ type Destination struct {
 
 // PreparedRequest freezes the bytes and result constraints before a submit or replay.
 type PreparedRequest struct {
-	destination   Destination
-	body          string
-	digest        [sha256.Size]byte
-	operationKey  string
-	model         string
-	workerIDs     []string
-	maxPatchBytes int
-	maxTokens     int
-	maxKudos      int
+	body     string
+	metadata PreparedMetadata
 }
 
 // Body returns the exact JSON to persist with the attempt before sending it.
@@ -101,6 +112,7 @@ func (c *Client) RestorePrepared(body string, metadata PreparedMetadata) (Prepar
 	messages, context := (PreparedRequest{body: body}).Context()
 	prepared, err := c.Prepare(Request{
 		OperationKey: metadata.OperationKey, Model: metadata.Model, Messages: messages,
+		Models: metadata.Models, WorkerModels: metadata.WorkerModels,
 		WorkerIDs: metadata.WorkerIDs, MaxCompletionTokens: metadata.MaxCompletionTokens,
 		MaxContextLength: context, MaxKudos: metadata.MaxKudos, MaxPatchBytes: metadata.MaxPatchBytes,
 	})
@@ -116,6 +128,9 @@ type PreparedMetadata struct {
 	BodySHA256          [sha256.Size]byte
 	OperationKey        string
 	Model               string
+	Models              []string      `json:",omitempty"`
+	WorkerModels        []WorkerModel `json:",omitempty"`
+	ResponseMode        string        `json:",omitempty"`
 	WorkerIDs           []string
 	MaxPatchBytes       int
 	MaxCompletionTokens int
@@ -124,11 +139,11 @@ type PreparedMetadata struct {
 
 // Metadata returns an independent copy without transport credentials.
 func (r PreparedRequest) Metadata() PreparedMetadata {
-	return PreparedMetadata{
-		Destination: r.destination, BodySHA256: r.digest, OperationKey: r.operationKey,
-		Model: r.model, WorkerIDs: slices.Clone(r.workerIDs), MaxPatchBytes: r.maxPatchBytes,
-		MaxCompletionTokens: r.maxTokens, MaxKudos: r.maxKudos,
-	}
+	metadata := r.metadata
+	metadata.WorkerIDs = slices.Clone(metadata.WorkerIDs)
+	metadata.Models = slices.Clone(metadata.Models)
+	metadata.WorkerModels = slices.Clone(metadata.WorkerModels)
+	return metadata
 }
 
 // MatchesBody checks the persisted wire bytes and their corresponding metadata.
@@ -145,8 +160,19 @@ func (m PreparedMetadata) MatchesBody(body string) bool {
 	}
 	workers, err := normalizeWorkers(wire.Horde.Only)
 	return err == nil && slices.Equal(workers, m.WorkerIDs) && slices.Equal(workers, wire.Horde.Only) &&
-		strings.TrimSpace(m.Model) != "" && wire.Model == m.Model && wire.Horde.OperationKey == m.OperationKey &&
+		validSelection(m.Model, m.Models, workers, m.WorkerModels) &&
+		m.ResponseMode == responseMode(m.Models) && string(wire.ResponseFormat) == string(proposalFormat(m.ResponseMode == "")) &&
+		wire.Model == m.Model && slices.Equal(wire.Models, m.Models) && wire.Horde.OperationKey == m.OperationKey &&
+		wire.Horde.Conformance == "strict" && wire.Horde.ContextFit == "reject" && wire.Horde.MaxContextLength > 0 && wire.N == 1 &&
 		wire.MaxCompletionTokens == m.MaxCompletionTokens && wire.Horde.MaxKudos == m.MaxKudos
+}
+
+// Authorizes checks a reported pair against this attempt's frozen perimeter.
+func (m PreparedMetadata) Authorizes(worker, model string) bool {
+	if len(m.Models) == 0 {
+		return model == m.Model && slices.Contains(m.WorkerIDs, worker)
+	}
+	return slices.Contains(m.WorkerModels, WorkerModel{WorkerID: worker, Model: model})
 }
 
 // RequestReference constructs the correlation for a syntactically valid native UUID.
@@ -161,7 +187,8 @@ func (m PreparedMetadata) RequestReference(requestID string) (RequestRef, bool) 
 }
 
 type chatRequest struct {
-	Model               string          `json:"model"`
+	Model               string          `json:"model,omitempty"`
+	Models              []string        `json:"models,omitempty"`
 	Messages            []Message       `json:"messages"`
 	MaxCompletionTokens int             `json:"max_completion_tokens"`
 	N                   int             `json:"n"`
@@ -183,9 +210,6 @@ func (c *Client) Prepare(r Request) (PreparedRequest, error) {
 	if !uuidPattern.MatchString(r.OperationKey) {
 		return PreparedRequest{}, errors.New("invalid Horde operation key")
 	}
-	if strings.TrimSpace(r.Model) == "" || !utf8.ValidString(r.Model) {
-		return PreparedRequest{}, errors.New("invalid Horde model")
-	}
 	if r.MaxCompletionTokens < 16 || r.MaxCompletionTokens > 16384 ||
 		r.MaxContextLength <= 0 || r.MaxKudos <= 0 || r.MaxPatchBytes <= 0 {
 		return PreparedRequest{}, errors.New("invalid Horde request limits")
@@ -198,10 +222,17 @@ func (c *Client) Prepare(r Request) (PreparedRequest, error) {
 	if err != nil {
 		return PreparedRequest{}, err
 	}
+	models := slices.Clone(r.Models)
+	pairs := slices.Clone(r.WorkerModels)
+	slices.Sort(models)
+	if !validSelection(r.Model, models, workers, pairs) {
+		return PreparedRequest{}, errors.New("invalid Horde model selection or worker/model pairs")
+	}
+	mode := responseMode(models)
 	key := strings.ToLower(r.OperationKey)
 	body, err := json.Marshal(chatRequest{
-		Model: r.Model, Messages: r.Messages, MaxCompletionTokens: r.MaxCompletionTokens, N: 1,
-		ResponseFormat: json.RawMessage(proposalFormat),
+		Model: r.Model, Models: models, Messages: r.Messages, MaxCompletionTokens: r.MaxCompletionTokens, N: 1,
+		ResponseFormat: proposalFormat(mode == ""),
 		Horde: chatOptions{
 			Only: workers, Conformance: "strict", ContextFit: "reject",
 			MaxContextLength: r.MaxContextLength, MaxKudos: r.MaxKudos, OperationKey: key,
@@ -211,11 +242,44 @@ func (c *Client) Prepare(r Request) (PreparedRequest, error) {
 		return PreparedRequest{}, err
 	}
 
-	return PreparedRequest{
-		destination: c.destination, body: string(body), digest: sha256.Sum256(body),
-		operationKey: key, model: r.Model, workerIDs: workers, maxPatchBytes: r.MaxPatchBytes,
-		maxTokens: r.MaxCompletionTokens, maxKudos: r.MaxKudos,
-	}, nil
+	return PreparedRequest{body: string(body), metadata: PreparedMetadata{
+		Destination: c.destination, BodySHA256: sha256.Sum256(body), OperationKey: key,
+		Model: r.Model, Models: models, WorkerModels: pairs, ResponseMode: mode, WorkerIDs: workers,
+		MaxPatchBytes: r.MaxPatchBytes, MaxCompletionTokens: r.MaxCompletionTokens, MaxKudos: r.MaxKudos,
+	}}, nil
+}
+
+func responseMode(models []string) string {
+	if len(models) != 0 {
+		return JSONSchemaNonStrict
+	}
+	return ""
+}
+
+func validSelection(model string, models, workers []string, pairs []WorkerModel) bool {
+	if len(models) == 0 {
+		return strings.TrimSpace(model) != "" && utf8.ValidString(model) && len(pairs) == 0
+	}
+	if model != "" || len(models) > 5 || !slices.IsSorted(models) {
+		return false
+	}
+	for i, name := range models {
+		if name == "" || name != strings.TrimSpace(name) || !utf8.ValidString(name) || (i > 0 && name == models[i-1]) {
+			return false
+		}
+	}
+	coveredWorkers := make(map[string]bool, len(workers))
+	coveredModels := make(map[string]bool, len(models))
+	seen := make(map[WorkerModel]bool, len(pairs))
+	for _, pair := range pairs {
+		if !slices.Contains(workers, pair.WorkerID) || !slices.Contains(models, pair.Model) || seen[pair] {
+			return false
+		}
+		seen[pair] = true
+		coveredWorkers[pair.WorkerID] = true
+		coveredModels[pair.Model] = true
+	}
+	return len(coveredWorkers) == len(workers) && len(coveredModels) == len(models)
 }
 
 func validateMessages(messages []Message) error {

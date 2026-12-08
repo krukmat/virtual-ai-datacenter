@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/krukmat/virtual-ai-datacenter/internal/contracts"
@@ -86,4 +87,19 @@ type denyBatchTransport struct{ t *testing.T }
 func (transport denyBatchTransport) RoundTrip(*http.Request) (*http.Response, error) {
 	transport.t.Fatal("unauthorized task reached the transport")
 	return nil, nil
+}
+
+func TestCoveringModelsFavorsNewWorkersAndBreaksTiesByName(t *testing.T) {
+	options := map[string][]string{
+		"a": {"1"},
+		"b": {"1", "2"},
+		"c": {"3"},
+		"d": {"3"},
+		"e": {"4"},
+		"f": {"5"},
+		"g": {"6"},
+	}
+	if got, want := coveringModels(options), []string{"b", "c", "e", "f", "g"}; !slices.Equal(got, want) {
+		t.Fatalf("models = %v, want %v", got, want)
+	}
 }

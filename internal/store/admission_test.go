@@ -153,6 +153,57 @@ func TestAdmissionRejectsBeforeTransport(t *testing.T) {
 	}
 }
 
+func TestAdmissionBindsAlternativePairsAndWorstQuote(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		configure func(*admissionFixture)
+		want      error
+	}{
+		{name: "both pairs and full quote"},
+		{name: "crossed pairs", configure: func(f *admissionFixture) {
+			pairs := f.request.WorkerModels
+			pairs[0].Model, pairs[1].Model = pairs[1].Model, pairs[0].Model
+		}, want: ErrModelIncompatible},
+		{name: "below worst quote", configure: func(f *admissionFixture) {
+			f.request.MaxKudos--
+		}, want: ErrLeaseBudget},
+		{name: "missing quote", configure: func(f *admissionFixture) {
+			delete(f.evidence.ModelKudos, "alternative")
+		}, want: ErrLeaseBudget},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fixture := newAdmissionFixture(t, func(f *admissionFixture) {
+				f.useCompatibility()
+				first := f.profile.Compatibility.Observations[0]
+				first.RefusesPromptOverflow = true
+				second := first
+				second.WorkerID, second.Model = "0dd00000-0000-0000-0000-000000000007", "alternative"
+				second.SupportsJSONSchema, second.SupportsStrictSchema = true, false
+				f.profile.Compatibility.Observations = []profiles.CapabilityObservation{first, second}
+				f.request.Model = ""
+				f.request.Models = []string{first.Model, second.Model}
+				f.request.WorkerIDs = []string{first.WorkerID, second.WorkerID}
+				f.request.WorkerModels = []horde.WorkerModel{
+					{WorkerID: first.WorkerID, Model: first.Model},
+					{WorkerID: second.WorkerID, Model: second.Model},
+				}
+				f.profile.DataPolicy.Destinations[0].WorkerIDs = f.request.WorkerIDs
+				f.manifest.Requirements.DataPolicy = f.profile.DataPolicy
+				f.evidence.AvailableWorkers = f.request.WorkerIDs
+				f.evidence.ModelKudos = map[string]int{first.Model: 2, second.Model: 5}
+				if tt.configure != nil {
+					tt.configure(f)
+				}
+			})
+			_, err := fixture.store.AdmitAndReserve(fixture.manifest.Task, "attempt",
+				fixture.expiresAt, fixture.prepare(t), fixture.evidence, "scheduler")
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("admission = %v, want %v", err, tt.want)
+			}
+		})
+	}
+}
+
 func TestAdmissionReevaluatesBlockedSnapshotAndPool(t *testing.T) {
 	fixture := newAdmissionFixture(t, func(f *admissionFixture) { f.skipSnapshot = true })
 	prepared := fixture.prepare(t)

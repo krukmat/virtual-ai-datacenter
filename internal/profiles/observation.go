@@ -14,16 +14,18 @@ import (
 // Source identifies the catalog, report or publisher. An empty WorkerID denotes
 // a service-wide observation, which cannot establish the capabilities of a worker.
 type CapabilityObservation struct {
-	Source               string
-	ObservedAt           time.Time
-	ServiceID            string
-	WorkerID             string
-	Model                string
-	MaxContextTokens     uint64
-	MaxOutputTokens      uint64
-	SupportsChat         bool
-	SupportsStrictSchema bool
-	Available            bool
+	Source                string
+	ObservedAt            time.Time
+	ServiceID             string
+	WorkerID              string
+	Model                 string
+	MaxContextTokens      uint64
+	MaxOutputTokens       uint64
+	SupportsChat          bool
+	SupportsStrictSchema  bool
+	SupportsJSONSchema    bool `json:",omitempty"`
+	RefusesPromptOverflow bool `json:",omitempty"`
+	Available             bool
 }
 
 // ProvenanceObservation records a claim about a worker's variant with any
@@ -69,14 +71,12 @@ func (p Profile) validateCompatibility() error {
 // CompatibleModels returns the declared names supported by every requested
 // worker, in name order for deterministic selection.
 func (p Profile) CompatibleModels(service, account string, workers []string, context, output uint64) []string {
-	if p.Compatibility == nil || p.Compatibility.Account != account || len(workers) == 0 ||
-		context == 0 || output == 0 || context > p.Limits.MaxContextTokens || output > p.Limits.MaxOutputTokens {
+	if len(workers) == 0 || !p.compatibilityFits(account, context, output) {
 		return nil
 	}
 	support := make(map[string]map[string]bool)
 	for _, observation := range p.Compatibility.Observations {
-		if observation.ServiceID != service || !observation.Available || !observation.SupportsChat ||
-			!observation.SupportsStrictSchema || context > observation.MaxContextTokens || output > observation.MaxOutputTokens {
+		if !observation.supports(service, context, output) || !observation.SupportsStrictSchema {
 			continue
 		}
 		if support[observation.Model] == nil {
@@ -92,4 +92,30 @@ func (p Profile) CompatibleModels(service, account string, workers []string, con
 	}
 	slices.Sort(models)
 	return models
+}
+
+// CompatibleOptions returns worker-specific observations for non-strict JSON
+// Schema with overflow refusal. Older strict-schema approvals remain readable.
+func (p Profile) CompatibleOptions(service, account string, context, output uint64) []CapabilityObservation {
+	if !p.compatibilityFits(account, context, output) {
+		return nil
+	}
+	var options []CapabilityObservation
+	for _, observation := range p.Compatibility.Observations {
+		if observation.supports(service, context, output) && observation.RefusesPromptOverflow &&
+			(observation.SupportsJSONSchema || observation.SupportsStrictSchema) {
+			options = append(options, observation)
+		}
+	}
+	return options
+}
+
+func (p Profile) compatibilityFits(account string, context, output uint64) bool {
+	return p.Compatibility != nil && p.Compatibility.Account == account &&
+		context > 0 && output > 0 && context <= p.Limits.MaxContextTokens && output <= p.Limits.MaxOutputTokens
+}
+
+func (o CapabilityObservation) supports(service string, context, output uint64) bool {
+	return o.ServiceID == service && o.WorkerID != "" && o.Available && o.SupportsChat &&
+		context <= o.MaxContextTokens && output <= o.MaxOutputTokens
 }

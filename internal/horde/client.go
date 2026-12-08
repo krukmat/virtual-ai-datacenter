@@ -91,7 +91,7 @@ type Receipt struct {
 
 // Submit sends the exact prepared bytes once. The caller owns replay timing and retention.
 func (c *Client) Submit(ctx context.Context, r PreparedRequest) (Receipt, error) {
-	if r.body == "" || r.destination != c.destination {
+	if r.body == "" || r.metadata.Destination != c.destination {
 		return Receipt{}, ErrCorrelation
 	}
 	var reply struct {
@@ -108,7 +108,7 @@ func (c *Client) Submit(ctx context.Context, r PreparedRequest) (Receipt, error)
 		return Receipt{}, fmt.Errorf("%w: malformed submit receipt", ErrProtocol)
 	}
 	return Receipt{
-		Ref: RequestRef{Destination: r.destination, OperationKey: r.operationKey, BodySHA256: r.digest,
+		Ref: RequestRef{Destination: r.metadata.Destination, OperationKey: r.metadata.OperationKey, BodySHA256: r.metadata.BodySHA256,
 			RequestID: strings.ToLower(reply.ID)},
 		Kudos: *reply.Kudos, Replayed: code == http.StatusOK, Message: reply.Message, Warnings: reply.Warnings,
 	}, nil

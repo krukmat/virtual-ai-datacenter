@@ -83,7 +83,7 @@ func prepare(t *testing.T, client *Client, request Request) PreparedRequest {
 
 func knownRequest(r PreparedRequest) RequestRef {
 	return RequestRef{
-		Destination: r.destination, OperationKey: r.operationKey, BodySHA256: r.digest, RequestID: requestID,
+		Destination: r.metadata.Destination, OperationKey: r.metadata.OperationKey, BodySHA256: r.metadata.BodySHA256, RequestID: requestID,
 	}
 }
 
@@ -194,15 +194,14 @@ func TestNativeChatLifecycle(t *testing.T) {
 
 func assertNativeBody(t *testing.T, body string) {
 	t.Helper()
-	const want = `{"model":"qualified-model","messages":[{"role":"user","content":"Authorized synthetic snapshot"}],
-		"max_completion_tokens":256,"n":1,"horde":{"only":["` + workerID + `","` + otherWorker + `"],
-		"conformance":"strict","context_fit":"reject","max_context_length":2048,"max_kudos":10,
-		"operation_key":"` + operationKey + `"},"response_format":{"type":"json_schema","json_schema":{
-		"name":"patch_proposal","strict":true,"schema":{"type":"object","properties":{"patch":{"type":"string"},
-		"files":{"type":"array","items":{"type":"string"}}},"required":["patch","files"],"additionalProperties":false}}}}`
-	var actual, expected map[string]any
-	if json.Unmarshal([]byte(body), &actual) != nil || json.Unmarshal([]byte(want), &expected) != nil ||
-		!reflect.DeepEqual(actual, expected) {
+	// Exact wire order and bytes from the original single-model adapter.
+	const want = `{"model":"qualified-model","messages":[{"role":"user","content":"Authorized synthetic snapshot"}],` +
+		`"max_completion_tokens":256,"n":1,"response_format":{"type":"json_schema","json_schema":{` +
+		`"name":"patch_proposal","strict":true,"schema":{"type":"object","properties":{"patch":{"type":"string"},` +
+		`"files":{"type":"array","items":{"type":"string"}}},"required":["patch","files"],"additionalProperties":false}}},` +
+		`"horde":{"only":["` + workerID + `","` + otherWorker + `"],"conformance":"strict","context_fit":"reject",` +
+		`"max_context_length":2048,"max_kudos":10,"operation_key":"` + operationKey + `"}}`
+	if body != want {
 		t.Errorf("unexpected native body: %s", body)
 	}
 }

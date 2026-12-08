@@ -24,7 +24,7 @@ Contrato upstream contrastado directamente en [chat_requests.md, f2e60fa](https:
 
 No crear nuevos componentes, proveedor, servicio de descubrimiento, catálogo, benchmarks, pilotos ni acreditaciones. No exigir que todos los workers sirvan todos los modelos. El nombre del modelo sigue siendo un parámetro de la API nativa, no una elección estratégica. Preservar el límite de repositorio público VDC y receta Go existente. No rebajar la protección contra recorte de contexto para obtener más workers. No convertir una consulta de disponibilidad en un proyecto de investigación. Si la evidencia de R.1 no permite ampliar el pool, se conserva CP3-A y se detiene el proyecto operativo, sin iteraciones adicionales por defecto.
 
-**Progreso:** entrega funcional histórica 3/3; CP3-A PASS; CP3-R.1 GO técnico con [evidencia de cobertura](#cp3-r1--cobertura-declarada-2026-12-08). R.2 pendiente de su ficha, confianza de ejecución y presupuesto; CP3-B/C bloqueadas. Hitos principales 3/4 (75%, no ponderado). No se recertifica CP3-A por decreto.
+**Progreso:** entrega funcional histórica 3/3; CP3-A PASS; CP3-R.1 GO técnico con [evidencia de cobertura](#cp3-r1--cobertura-declarada-2026-12-08). CP3-R.2 implementado y verificado con [pruebas locales](#cp3-r2--implementación-y-verificación-2026-12-08). CP3-B/C bloqueadas. Hitos principales 3/4 (75%, no ponderado). No se recertifica CP3-A por decreto.
 
 FODA: F: matching nativo y parser/CI reutilizados; D: máximo cinco modelos y posible mayor tasa de rechazos; O: aprovechar workers heterogéneos sin exigir modelo común ni garantía de esquema redundante; A: sobrecoste del máximo de kudos, escasez de workers con protección de contexto, declaraciones obsoletas. **GO para R.1 y ajuste R.2 solo con evidencia objetiva de ampliación y confianza >85%. NO_GO para activar, relajar integridad de contexto o ampliar infraestructura.** No se ha ejecutado inferencia, GET vivo ni código en esta replanificación documental.
 
@@ -44,6 +44,20 @@ La comparación conserva los extractos de las 19:57 CET como referencia históri
 Se deduplicó por identidad de worker y se usó el modelo de chat declarado y los límites de `chat.limits`. Cada fila exige `prompt_overflow_refused` y las capacidades de formato del contrato fijado arriba. Para la columna de hasta cinco modelos se sumaron los cinco grupos de workers más numerosos, con desempate por nombre de modelo. Los límites de 12.288 / 512 ilustran sensibilidad bajo los mismos filtros. El resultado mide cobertura declarada y permite formar pares concretos para autorización. La autorización efectiva, los topes de una tarea y el presupuesto calculado con el modelo más caro se comprueban por separado antes de cualquier envío. [Issue #3](https://github.com/krukmat/virtual-ai-datacenter/issues/3)
 
 Ficha R.1. Clase `code` por la ruta condicional y publicación. Cierre observable con recuento reproducible, decisión de formato y evidencia en `main`. Estimación restante al autorizar, 450.000 tokens contabilizados y 12 llamadas, con tope de +2 puntos en 5 h y +1 semanal. Base de la previsión: medición del inventario y publicación documental previas. Confianza de ejecución, 90 % en la recuperación de evidencia por el límite de una consulta, 95 % en el recuento con declaraciones completas y 95 % en la publicación con `main` sincronizada. R.2 requiere su propia estimación y confianza superior al 85 %. En R.1 solo se publicó evidencia documental. CP3-B/C siguen bloqueadas.
+
+### CP3-R.2 — Implementación y verificación (2026-12-08)
+
+La ruta de mantenimiento público envía `models` y `horde.only` con `json_schema.strict: false`, `conformance: strict` y `context_fit: reject`. La admisión exige declaraciones de chat, esquema y rechazo de desbordamiento de contexto por par. Con más de cinco alternativas, incorpora sucesivamente las que añaden más workers dentro del presupuesto y desempata por nombre. Los topes por tarea y las cotizaciones aportadas por el operador acotan la reserva al mayor coste entre los modelos enviados. [Operación del CLI](../../README.md)
+
+| Evidencia local | Resultado |
+| --- | --- |
+| `TestMaintenanceBatch` | Dos workers sin modelo común en el mismo POST. Cotizaciones de 2 y 4 kudos, reserva de 4. Replay byte por byte tras reapertura y cambio de disponibilidad. Candidato con el par alternativo y ruta acreditada de un modelo pasan a validación. |
+| `TestAlternativeModelsRequireAnAuthorizedCompleteGeneration` y `TestAdmissionBindsAlternativePairsAndWorstQuote` | Cada par permitido pasa el parser. Se rechazan pares cruzados, JSON inválido, truncamiento, contexto ajustado y una cota insuficiente o ausente. |
+| `TestCoveringModelsFavorsNewWorkersAndBreaksTiesByName`, `TestNativeChatLifecycle` y `TestDispatchRecoversExactRequestAfterRestart` | Cobertura y desempate reproducibles, cuerpo histórico de un modelo idéntico y recuperación del envío histórico. |
+
+Con Go 1.26.5 pasaron `go test -count=1 ./cmd/vdc-batch ./internal/horde ./internal/profiles ./internal/store`, `go build ./...` y `go vet ./...`. Las pruebas de despacho usaron transportes locales. La certificación histórica de CP3-A y la activación de CP3-B/C no forman parte de esta evidencia.
+
+Ficha R.2. Clase `code`, tarea grande por pruebas y publicación. Cierre con regresiones focales, build, vet y evidencia en `main`. Estimación de 2,20 M tokens contabilizados y 30 llamadas, con parada a 4,40 M. Previsión provisional de 3–6 puntos en 5 h y 0–1 semanal, basada en CP3-A. Confianza de ejecución tras ubicar los puntos de control y los fixtures: contrato y parser 95 %, cobertura, perímetro y presupuesto 92 %, persistencia y replay 93 %, verificación y publicación 95 %. Riesgo principal y secciones revisadas: admisión por par y recuperación entre `internal/horde`, `internal/profiles`, `internal/store` y `cmd/vdc-batch`.
 
 ## Ajuste anterior CP3 — compatibilidad sin acreditación previa obligatoria (2026-12-08)
 

@@ -207,8 +207,7 @@ func (c StagedCandidate) validFor(record RevisionRecord) bool {
 }
 
 func eligibleGeneration(lease *Lease, result horde.Candidate) bool {
-	return result.NativeState == "ok" && result.FinishReason == "stop" && result.Model == lease.Request.Model &&
-		slices.Contains(lease.Request.WorkerIDs, result.WorkerID)
+	return result.NativeState == "ok" && result.FinishReason == "stop" && lease.Request.Authorizes(result.WorkerID, result.Model)
 }
 
 func stagedPatchReference(proposal contracts.PatchProposal, manifest contracts.TaskManifest) (contracts.ArtifactRef, error) {

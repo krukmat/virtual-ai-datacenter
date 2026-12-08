@@ -54,3 +54,54 @@ func TestStatusRequiresAnEligibleCompleteGeneration(t *testing.T) {
 		})
 	}
 }
+
+func TestAlternativeModelsRequireAnAuthorizedCompleteGeneration(t *testing.T) {
+	good := generation(validContent)
+	alternative := strings.ReplaceAll(strings.ReplaceAll(good, workerID, otherWorker), "qualified-model", "alternative-model")
+	for _, tt := range []struct {
+		name, body string
+		want       error
+	}{
+		{"first pair", statusJSON(true, false, true, "null", good), nil},
+		{"second pair", statusJSON(true, false, true, "null", alternative), nil},
+		{"crossed pair", statusJSON(true, false, true, "null", strings.Replace(good, workerID, otherWorker, 1)), ErrCorrelation},
+		{"invalid JSON", statusJSON(true, false, true, "null", generation(`{"patch":`)), ErrInvalidProposal},
+		{"truncated", statusJSON(true, false, true, "null", strings.Replace(good, `"stop"`, `"length"`, 1)), ErrInvalidGeneration},
+		{"adjusted", statusJSON(true, false, true, `[{"from":256,"to":128}]`, good), ErrContextAdjusted},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			httpClient := &http.Client{Transport: transportFunc(func(*http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(tt.body))}, nil
+			})}
+			client := testClient(t, "https://instance.invalid", "account", httpClient)
+			request := exampleRequest()
+			request.Model = ""
+			request.Models = []string{"qualified-model", "alternative-model"}
+			request.WorkerModels = []WorkerModel{
+				{WorkerID: workerID, Model: "qualified-model"},
+				{WorkerID: otherWorker, Model: "alternative-model"},
+			}
+			prepared := prepare(t, client, request)
+			restored, err := client.RestorePrepared(prepared.Body(), prepared.Metadata())
+			if err != nil || restored.Body() != prepared.Body() {
+				t.Fatalf("restore prepared alternatives: %v", err)
+			}
+			wire := restored.Body()
+			for _, field := range []string{
+				`"models":["alternative-model","qualified-model"]`, `"type":"json_schema"`, `"strict":false`,
+				`"conformance":"strict"`, `"context_fit":"reject"`,
+			} {
+				if !strings.Contains(wire, field) {
+					t.Fatalf("missing %s in %s", field, wire)
+				}
+			}
+			if strings.Contains(wire, `"model":`) {
+				t.Fatalf("unexpected single-model selector in %s", wire)
+			}
+			status, err := client.Status(t.Context(), restored, knownRequest(restored))
+			if !errors.Is(err, tt.want) || (status.Candidate == nil) != (tt.want != nil) {
+				t.Fatalf("status = %+v, error = %v, want %v", status, err, tt.want)
+			}
+		})
+	}
+}

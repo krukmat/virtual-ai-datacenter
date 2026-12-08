@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/krukmat/virtual-ai-datacenter/internal/contracts"
@@ -76,8 +75,8 @@ type nativeGeneration struct {
 // Status reads a known request once. If a valid snapshot reports an adjustment
 // or a failed result, Status returns the snapshot alongside the error.
 func (c *Client) Status(ctx context.Context, r PreparedRequest, ref RequestRef) (Status, error) {
-	if r.body == "" || ref.Destination != r.destination ||
-		ref.OperationKey != r.operationKey || ref.BodySHA256 != r.digest {
+	if r.body == "" || ref.Destination != r.metadata.Destination ||
+		ref.OperationKey != r.metadata.OperationKey || ref.BodySHA256 != r.metadata.BodySHA256 {
 		return Status{}, ErrCorrelation
 	}
 	status, generations, err := c.readStatus(ctx, http.MethodGet, ref)
@@ -135,7 +134,7 @@ func (g nativeGeneration) candidate(r PreparedRequest) (*Candidate, error) {
 		return nil, ErrInvalidGeneration
 	}
 	worker := strings.ToLower(g.WorkerID)
-	if g.Model != r.model || !slices.Contains(r.workerIDs, worker) {
+	if !r.metadata.Authorizes(worker, g.Model) {
 		return nil, ErrCorrelation
 	}
 	var message struct {
@@ -147,7 +146,7 @@ func (g nativeGeneration) candidate(r PreparedRequest) (*Candidate, error) {
 		message.Content == nil || len(message.ToolCalls) != 0 {
 		return nil, ErrInvalidGeneration
 	}
-	proposal, err := decodePatchProposal(*message.Content, r.maxPatchBytes)
+	proposal, err := decodePatchProposal(*message.Content, r.metadata.MaxPatchBytes)
 	if err != nil {
 		return nil, err
 	}

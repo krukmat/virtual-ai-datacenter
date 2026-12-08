@@ -25,6 +25,7 @@ type AdmissionEvidence struct {
 	PublicInput      bool
 	Destination      horde.Destination
 	AvailableWorkers []string
+	ModelKudos       map[string]int // Upper bounds for these messages and native limits.
 	InputTokens      uint64
 	ContextMargin    uint64
 	QueueWindow      time.Duration
@@ -154,10 +155,27 @@ func checkModelAuthorization(profile profiles.Profile, manifest contracts.TaskMa
 		!validation.AllowsGoMaintenance(manifest) || profile.Compatibility.Account != request.Destination.Account {
 		return &AdmissionError{AdmissionAuthorization, ErrLeaseIneligible}
 	}
-	models := profile.CompatibleModels(request.Destination.Instance, request.Destination.Account, request.WorkerIDs,
+	if len(request.Models) == 0 {
+		models := profile.CompatibleModels(request.Destination.Instance, request.Destination.Account, request.WorkerIDs,
+			uint64(contextLimit), uint64(request.MaxCompletionTokens))
+		if !slices.Contains(models, request.Model) {
+			return &AdmissionError{AdmissionCompatibility, ErrModelIncompatible}
+		}
+		return nil
+	}
+	options := profile.CompatibleOptions(request.Destination.Instance, request.Destination.Account,
 		uint64(contextLimit), uint64(request.MaxCompletionTokens))
-	if !slices.Contains(models, request.Model) {
-		return &AdmissionError{AdmissionCompatibility, ErrModelIncompatible}
+	eligible := make(map[horde.WorkerModel]bool, len(options))
+	for _, option := range options {
+		eligible[horde.WorkerModel{WorkerID: option.WorkerID, Model: option.Model}] = true
+	}
+	for _, pair := range request.WorkerModels {
+		if !eligible[pair] {
+			return &AdmissionError{AdmissionCompatibility, ErrModelIncompatible}
+		}
+	}
+	if kudos, ok := horde.MaxModelKudos(request.Models, evidence.ModelKudos); !ok || kudos > request.MaxKudos {
+		return &AdmissionError{AdmissionBudget, ErrLeaseBudget}
 	}
 	return nil
 }
