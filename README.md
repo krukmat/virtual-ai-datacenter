@@ -66,6 +66,8 @@ GOTOOLCHAIN=local GOPROXY=off go test -count=1 -v ./cmd/vdc-batch -run '^TestMai
 
 El JSON del lote contiene `Tasks`, cada una con `Manifest`, `Event`, `Messages` y `Artifacts`. El JSON de política lo prepara el operador de confianza. Contiene `Origin`, `Account`, `Actor`, `Profiles` aprobados y `Tasks` con las autorizaciones exactas, parámetros de solicitud y ventanas. Se usan los nombres de los campos Go, bytes en base64 y duraciones en nanosegundos. La prueba `TestMaintenanceBatch` produce ambos ejemplos. El proceso de despacho recibe la credencial por `VDC_HORDE_API_KEY`.
 
+Para mantenimiento público de bajo impacto, el perfil puede incluir `Compatibility` con `Account` y `Observations` en lugar de `Variant` y `Evidence`. Cada observación aporta fuente, fecha, instancia, worker, nombre técnico, límites y soporte declarado para chat y esquema estricto. La autorización de la tarea referencia esa revisión de perfil, marca `PublicInput: true` para el snapshot autorizado y deja `Request.Model` vacío. `InputTokens` debe cubrir el snapshot para todas las opciones elegibles. El CLI escoge el primer nombre compatible en orden léxico para todos los workers de la solicitud y guarda el nombre exacto en la reserva. `resume` usa esa reserva. Los perfiles acreditados existentes siguen disponibles.
+
 ```sh
 /tmp/vdc-batch run --store "$store" --batch "$batch" --policy "$policy"
 /tmp/vdc-batch resume --store "$store" --batch "$batch" --policy "$policy"

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"reflect"
-	"strings"
 	"testing"
 	"time"
 
@@ -13,10 +12,7 @@ import (
 
 func TestGoValidationRequiresDurableExactReservation(t *testing.T) {
 	fixture, expected, contract := newPublicationFixture(t, func(f *admissionFixture) {
-		f.manifest.Base.Repository = validation.GoRepository
-		f.manifest.Acceptance.Recipe.Location = validation.Repository + "/" + validation.Workflow + "@" + strings.Repeat("a", 40)
-		f.manifest.Acceptance.Environment = validation.GoEnvironment()
-		f.manifest.Acceptance.Checks = validation.GoChecks()
+		f.useCompatibility()
 		f.manifest.Budget.MaxValidations = 2
 	})
 	boundAt := leaseStart.Add(time.Second)

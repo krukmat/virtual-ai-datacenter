@@ -32,6 +32,11 @@ type Client struct {
 	http        *http.Client
 }
 
+// Destination returns the instance and account used to prepare requests.
+func (c *Client) Destination() Destination {
+	return c.destination
+}
+
 // NewClient accepts the instance origin and the stable account ID associated with
 // the key. HTTPS is required except for literal loopback IPs used for local tests.
 // It uses a 30-second timeout when no HTTP client is supplied.

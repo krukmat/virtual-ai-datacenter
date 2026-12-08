@@ -35,6 +35,7 @@ type batchPolicy struct {
 type taskAuthorization struct {
 	Task                           contracts.TaskRevision
 	Profile                        profiles.Ref
+	PublicInput                    bool
 	Request                        horde.Request
 	AvailableWorkers               []string
 	InputTokens, ContextMargin     uint64
@@ -145,16 +146,26 @@ func advanceTask(ctx context.Context, coordinator *store.Store, client *horde.Cl
 		return ""
 	}
 	if !authorized {
-		return string(store.AdmissionAccreditation)
+		return string(store.AdmissionAuthorization)
 	}
 	pinned, err := coordinator.PinSnapshot(manifest.Task, manifest.PlanRevision, item.Messages, item.Artifacts)
 	if err != nil {
 		return reasonFor(err, "SNAPSHOT_FAILED")
 	}
+	profile, err := coordinator.LookupProfile(manifest.Task.ProjectID, authorization.Profile)
+	if err != nil {
+		return reasonFor(err, "PROFILE_UNAVAILABLE")
+	}
+	if profile.Compatibility != nil && !authorization.PublicInput {
+		return string(store.AdmissionAuthorization)
+	}
+	if profile.Compatibility != nil && authorization.Request.Model != "" {
+		return "AUTHORIZATION_MISMATCH"
+	}
 	attempt := batchAttemptID(manifest.Task)
 	lease, err := coordinator.LookupLease(manifest.Task, attempt)
 	if errors.Is(err, store.ErrLeaseNotFound) && len(record.Attempts) == 0 {
-		lease, err = reserveTask(coordinator, client, authorization, pinned, attempt, actor)
+		lease, err = reserveTask(coordinator, client, authorization, profile, pinned, attempt, actor)
 		if errors.Is(err, store.ErrIdentityConflict) || errors.Is(err, store.ErrLeaseIneligible) {
 			// A competing invocation may have reserved this same revision.
 			if known, findErr := coordinator.LookupLease(manifest.Task, attempt); findErr == nil {
@@ -200,16 +211,27 @@ func matchesAuthorizedRequest(client *horde.Client, request horde.Request, messa
 }
 
 func reserveTask(coordinator *store.Store, client *horde.Client, authorization taskAuthorization,
-	pinned store.ExecutionSnapshot, attempt, actor string) (store.Lease, error) {
+	profile profiles.Profile, pinned store.ExecutionSnapshot, attempt, actor string) (store.Lease, error) {
 	request := authorization.Request
-	profile, err := coordinator.LookupProfile(authorization.Task.ProjectID, authorization.Profile)
-	if err == nil {
+	if profile.Compatibility == nil {
 		if request.Model != "" && request.Model != profile.Variant.Model {
 			return store.Lease{}, store.ErrLeaseIneligible
 		}
 		request.Model = profile.Variant.Model
-	} else if !errors.Is(err, profiles.ErrProfileNotFound) || request.Model == "" {
-		return store.Lease{}, err
+	} else {
+		destination := client.Destination()
+		if profile.Compatibility.Account != destination.Account {
+			return store.Lease{}, profiles.ErrProfileNotFound
+		}
+		if request.MaxContextLength <= 0 || request.MaxCompletionTokens <= 0 {
+			return store.Lease{}, store.ErrInvalidInput
+		}
+		models := profile.CompatibleModels(destination.Instance, destination.Account, request.WorkerIDs,
+			uint64(request.MaxContextLength), uint64(request.MaxCompletionTokens))
+		if len(models) == 0 {
+			return store.Lease{}, store.ErrModelIncompatible
+		}
+		request.Model = models[0]
 	}
 	request.OperationKey = horde.NewOperationKey()
 	request.Messages = pinned.Messages
@@ -219,7 +241,7 @@ func reserveTask(coordinator *store.Store, client *horde.Client, authorization t
 	}
 	evidence := store.AdmissionEvidence{
 		PlanRevision: pinned.PlanRevision, Snapshot: pinned.Ref, Profile: authorization.Profile,
-		Variant: profile.Variant, Destination: prepared.Metadata().Destination,
+		Variant: profile.Variant, PublicInput: authorization.PublicInput, Destination: prepared.Metadata().Destination,
 		AvailableWorkers: authorization.AvailableWorkers, InputTokens: authorization.InputTokens,
 		ContextMargin: authorization.ContextMargin, QueueWindow: authorization.QueueWindow,
 		DataRetention: authorization.DataRetention, ReplayRetention: authorization.ReplayRetention,
@@ -321,7 +343,9 @@ func reasonFor(err error, fallback string) string {
 		return string(store.AdmissionDependencies)
 	case errors.Is(err, profiles.ErrProfileNotFound), errors.Is(err, profiles.ErrProfileRevoked),
 		errors.Is(err, profiles.ErrProfileExpired), errors.Is(err, profiles.ErrProfileNotYetValid):
-		return string(store.AdmissionAccreditation)
+		return string(store.AdmissionAuthorization)
+	case errors.Is(err, store.ErrModelIncompatible):
+		return string(store.AdmissionCompatibility)
 	case errors.Is(err, store.ErrLeaseExpired):
 		return "LEASE_EXPIRED"
 	case errors.Is(err, store.ErrCandidateRejected):

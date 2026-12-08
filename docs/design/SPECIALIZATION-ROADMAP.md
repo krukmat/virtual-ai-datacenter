@@ -20,13 +20,13 @@ Fecha: 2026-12-08. Base revisada: `2246a1157dbd54408fcd43606cd99a5117572245`. Re
 
 | Paso | Responsable | Dependencia y aceptación | Confianza |
 | --- | --- | --- | --- |
-| CP3-A — Ajuste único de admisión por compatibilidad | Codex, revisión focal ChatGPT | Base dca3c9d. Reutilizar profiles, admission, CLI, lease/dispatch/staging y reportes; adaptar el contrato de autorización y sus pruebas afectadas. Una tarea de bajo riesgo con compatibilidad y autorización pero sin historial se admite con transporte controlado; una incompatible, no autorizada, fuera de alcance, revocada o vencida no se envía/publica; no se altera recuperación exacta ni el gate de publicación CI. Reutilizar casos existentes y cambiar el antiguo rechazo por falta de historial al nuevo rechazo por falta de autorización/compatibilidad. No repetir certificación completa CP2; ejecutar regresiones afectadas, build, vet, documentar uso y congelar. | Diseño estimado 93%, sustentado en los puntos de acoplamiento identificados en código; ejecución NE hasta ratificar entorno y diff necesario. |
+| CP3-A — Ajuste único de admisión por compatibilidad | Codex | **PASS.** Registro versionado, selección determinista, transporte controlado y regresiones de autorización, recuperación y publicación. [Evidencia](#aceptación-de-cp3-a-2026-12-08). | 95 % registro, 93 % admisión y recuperación, 95 % verificación y publicación. |
 | CP3-B — Elegibilidad y activación | ChatGPT + operador | CP3-A PASS. Confirmar instancia/pool compatibles y autorizados, receta y repositorio elegibles, contexto y presupuesto acotados, condiciones reales de disponibilidad/ociosidad y autorización expresa de activación. No pedir corpus, benchmark, shortlist ni acreditación previa. Si falta una condición necesaria, NO_GO operativo; no abrir desarrollo adicional. | NE hasta evidencia real. |
 | CP3-C — Valor operativo | ChatGPT + Codex | CP3-B GO. Solo trabajo ordinario autorizado dentro del alcance, contabilizar resultados, capacidad útil, coste total y esfuerzo de mantenedor frente al flujo habitual. Sin evidencia comparable de aporte, NO_GO para ampliar inversión. | NE hasta evidencia real. |
 
 **Reutilización y límites del cambio:** la obligatoriedad actual no está solo en el registro: `internal/profiles/profile.go` exige Evidence y variante completa; `internal/store/admission.go` exige activeProfile, scope y variante; `cmd/vdc-batch/batch.go` resuelve el modelo desde el perfil; `internal/horde/request.go` exige un nombre y status.go coteja la respuesta; leases, dispatch, staging y VerifyEvidence mantienen referencias de perfil. Conservar referencias y autorización vigente; no simular acreditaciones ni saltarse controles downstream. No introducir otro almacén o scheduler. Codex debe ratificar >85% antes de ejecutar; si no, simplificar/replantear sin aumentar alcance. Sin esperar GO intermedio.
 
-**Progreso:** CP1-A, CP1-B y CP2 conservan PASS histórico 3/3 para la política anterior. El ajuste CP3-A está pendiente (0/1); CP3-B/C pendientes y bloqueadas por sus dependencias. Global de alto nivel 3/4 (75%, no ponderado); CP3 no completada. No declarar certificada la política nueva hasta CP3-A PASS. El código productivo continúa congelado salvo este ajuste focal aprobado.
+**Progreso:** CP1-A, CP1-B y CP2 conservan PASS histórico 3/3. CP3-A PASS (1/1). CP3-B requiere evidencia operativa y autorización expresa. CP3-C depende de CP3-B. Global de alto nivel 3/4 (75 %, no ponderado). **Desarrollo congelado.**
 
 FODA: F: reutilización del núcleo y de CI independiente; D: riesgo de más candidatos fallidos y costes de validación; O: evitar la barrera de arranque y usar más capacidad compatible; A: declaraciones inexactas, disponibilidad y coste de rechazos. **GO para quitar el requisito universal y ejecutar solo el ajuste focal sujeto a confianza >85%. NO_GO para tráfico real antes de CP3-B, eliminar garantías de seguridad o ampliar el framework.** No se ejecutan inferencias ni pruebas en esta actualización documental.
 
@@ -86,7 +86,7 @@ Tras CP2 congelar funcionalidades salvo el ajuste focal CP3-A aprobado. Tras tra
 
 ## Progreso y FODA
 
-Histórico: 17/21 (81,0 %), W4 3/4, W5 0/3. Entrega especializada: **3/3**, con CP1-A, CP1-B y CP2 verificados. CP3-A pendiente y CP3-B/C bloqueadas. W4.T4 conserva el estado NEEDS_CHANGES para su alcance original, W5.T1 sigue pendiente de certificación y A03 queda diferida.
+Histórico: 17/21 (81,0 %), W4 3/4, W5 0/3. Entrega especializada: **3/3**, con CP1-A, CP1-B y CP2 verificados. CP3-A verificada y CP3-B/C bloqueadas. W4.T4 conserva el estado NEEDS_CHANGES para su alcance original, W5.T1 sigue pendiente de certificación y A03 queda diferida.
 
 FODA: F: adaptador y control de confianza ya implementados, reutilización de AI Horde y CI; D: ausencia de interfaz de consumo, receta sintética y acreditación real; O: mantenimiento distribuido y aportes a proyectos públicos, integración futura con orquestadores sin reemplazarlos; A: solapamiento funcional, escasez de workers adecuados, coste de verificación superior al ahorro, sobreingeniería. Confianza de completar esta replanificación documental 96 % estimada por inventario exacto y contratos disponibles.
 
@@ -113,3 +113,23 @@ Validación de dos parches independientes para `internal/plans/graph.go` sobre `
 Ambos informes se verificaron con `gh attestation verify` contra el workflow `isolated-validation.yml`, la referencia `refs/heads/main`, el SHA de base y el runner hospedado. Cada informe identifica la etiqueta pública `vdc-validation-<run_id>` por el ID de su ejecución. Confianza de ejecución ratificada del 95 %.
 
 **CP2 funcional aceptada. Desarrollo congelado.** Los parches se evaluaron fuera de `main`. El código productivo, las pruebas y el workflow de `main` conservan los bytes de la base.
+
+## Aceptación de CP3-A (2026-12-08)
+
+**Ficha del [issue #3](https://github.com/krukmat/virtual-ai-datacenter/issues/3).** Clase `code`, tarea grande por verificación y publicación. Cierre observable con rechazo previo al transporte, recuperación exacta, control de publicación y evidencias en `main`. Estimación provisional de 2,60 millones de tokens medidos y 55 llamadas, con límite de 5,20 millones. Previsión de 3–6 puntos en 5 h y 0–1 semanal basada en los cambios de código comparables del checkpoint. Saldo inicial del 85 % en 5 h y 22 % semanal. Se partió de `af99fd2` con Go 1.26.5. La principal incertidumbre era el acoplamiento del modelo, los workers y el snapshot a la recuperación. Se verificaron los contratos del registro, el adaptador y la receta antes de ejecutar.
+
+- **Registro y selección.** `TestMaintenanceBatch` despachó una tarea bajo un registro compatible y otra con un perfil acreditado histórico. Eligió el primer nombre elegible pese al orden de entrada y descartó un modelo sin esquema estricto. Cotejó el modelo y el perfil persistidos, recuperó el envío incierto con los mismos bytes y clave de operación y dejó ambas tareas en validación. La tarea sin autorización no se despachó.
+- **Perímetro y vigencia.** Las regresiones de admisión bloquearon modelo incompatible, cuenta ajena, inputs sin autorización pública, cambios fuera de alcance, revocación y vencimiento antes del envío. Las regresiones de despacho conservaron los límites de replay, cuenta y expiración. Las de publicación rechazaron candidatos con un registro compatible revocado o vencido.
+- **Validación independiente.** `TestGoValidationRequiresDurableExactReservation` ejercitó una tarea del alcance inicial con registro compatible. Rechazó la publicación sin reserva y los informes fuera del run o de la ventana reservados. Publicó una sola vez y reabrió el almacén con los bytes y digests exactos. La verificación de atestación usó el fixture local del límite de CI. Las evidencias de CI hospedado siguen en la aceptación de CP2. El workflow permanece intacto.
+
+Regresiones locales aprobadas con `GOTOOLCHAIN=local` y `GOPROXY=off`, sin credenciales ni transporte real.
+
+```sh
+go build ./...
+go vet ./...
+go test -count=1 -v ./cmd/vdc-batch -run '^(TestMaintenanceBatch|TestBatchResumeRequiresCurrentManifest)$'
+go test -count=1 ./internal/profiles ./internal/store ./internal/horde ./internal/validation -run 'Test(Active|Revocation|Registry|DeclaredCapability|Profile|Admission|Dispatch|Staging|Publication|CompatibilityApproval|GoValidation|GoRecipe|CheckReport|Attestation|PassRequires|NativeChat|SubmitRecovers|RejectMismatched|PrepareRejects|StatusRequires)'
+git diff --check
+```
+
+**CP3-A PASS. Desarrollo congelado.** El siguiente gate operativo es CP3-B, a cargo de ChatGPT y el operador, con evidencia de un perímetro y una capacidad compatibles y autorización expresa de activación.

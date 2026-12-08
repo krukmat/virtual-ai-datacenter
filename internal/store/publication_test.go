@@ -24,7 +24,8 @@ func newPublicationFixture(t *testing.T, setup func(*admissionFixture)) (*admiss
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := stagedResultClient(t, lease, dispatchCandidateJSON(t))
+	path := fixture.manifest.ChangeScope.Allowed[0].Path
+	client := stagedResultClient(t, lease, dispatchCandidateForPath(t, path))
 	progress := observedDispatchResult(t, fixture, lease, client)
 	candidate, err := fixture.store.StageCandidate(progress, "scheduler")
 	if err != nil {
@@ -177,6 +178,38 @@ func TestPublicationRejectsInactiveCandidates(t *testing.T) {
 			}
 			if _, err := reopenLeaseStore(t, fixture.dir).LookupPublication(fixture.manifest.Task); !errors.Is(err, ErrPublicationUnavailable) {
 				t.Fatalf("reopened publication = %v", err)
+			}
+		})
+	}
+}
+
+func TestCompatibilityApprovalMustRemainActiveThroughPublication(t *testing.T) {
+	for _, expire := range []bool{false, true} {
+		name := "revoked"
+		if expire {
+			name = "expired"
+		}
+		t.Run(name, func(t *testing.T) {
+			fixture, expected, contract := newPublicationFixture(t, func(f *admissionFixture) {
+				f.useCompatibility()
+				f.profile.Approval.ExpiresAt = f.expiresAt
+			})
+			if _, err := fixture.store.ReserveCandidateValidation(expected.Candidate, expected.ID, expected.Run, "scheduler"); err != nil {
+				t.Fatal(err)
+			}
+			evidence := verifiedPublicationReport(t, expected, validation.Pass, leaseStart.Add(time.Second), leaseStart.Add(2*time.Second))
+			want := profiles.ErrProfileRevoked
+			if expire {
+				fixture.store.clock = func() time.Time { return fixture.expiresAt }
+				want = profiles.ErrProfileExpired
+			} else {
+				fixture.revoke(t, leaseStart.Add(time.Second))
+			}
+			if _, err := fixture.store.PublishCandidate(evidence, contract, "publisher"); !errors.Is(err, want) {
+				t.Fatalf("publish = %v, want %v", err, want)
+			}
+			if _, err := fixture.store.LookupPublication(expected.Candidate.Revision); !errors.Is(err, ErrPublicationUnavailable) {
+				t.Fatalf("lookup publication = %v", err)
 			}
 		})
 	}

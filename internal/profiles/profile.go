@@ -1,4 +1,4 @@
-// Package profiles holds project-approved accreditation records and declared observations.
+// Package profiles holds versioned project approvals and declared observations.
 package profiles
 
 import (
@@ -15,7 +15,7 @@ type Ref struct {
 	Revision contracts.Revision
 }
 
-// Scope describes the work covered by the approved evidence.
+// Scope describes the work covered by the approval.
 type Scope struct {
 	Class      string
 	MaxImpact  string
@@ -64,15 +64,23 @@ type Approval struct {
 	ExpiresAt  time.Time
 }
 
+// Compatibility authorizes declared technical options for one submitting
+// account. Observations describe capabilities, not past task outcomes.
+type Compatibility struct {
+	Account      string
+	Observations []CapabilityObservation
+}
+
 // Profile records the scope, effective limits and worker allowlist of one approval.
 type Profile struct {
-	Ref        Ref
-	Scope      Scope
-	Variant    Variant
-	Limits     Limits
-	DataPolicy contracts.DataPolicy
-	Evidence   Evidence
-	Approval   Approval
+	Ref           Ref
+	Scope         Scope
+	Variant       Variant
+	Limits        Limits
+	DataPolicy    contracts.DataPolicy
+	Evidence      Evidence
+	Approval      Approval
+	Compatibility *Compatibility `json:"Compatibility,omitempty"`
 }
 
 func (p Profile) validate() error {
@@ -83,17 +91,10 @@ func (p Profile) validate() error {
 		!validSet(p.Scope.Languages) || !validSet(p.Scope.Tools) {
 		return errors.New("invalid profile scope")
 	}
-	if !present(p.Variant.Model, p.Variant.Revision, p.Variant.Quantization,
-		p.Variant.Tokenizer, p.Variant.Template, p.Variant.Runtime, p.Variant.Configuration) {
-		return errors.New("incomplete model variant")
-	}
 	if p.Limits.MaxContextTokens == 0 || p.Limits.MaxOutputTokens == 0 {
 		return errors.New("profile requires positive context and output limits")
 	}
 	if err := validateDataPolicy(p.DataPolicy); err != nil {
-		return err
-	}
-	if err := p.Evidence.validate(); err != nil {
 		return err
 	}
 	approval := p.Approval
@@ -104,7 +105,14 @@ func (p Profile) validate() error {
 		p.Evidence.At.After(approval.ApprovedAt) {
 		return errors.New("invalid profile approval dates")
 	}
-	return nil
+	if p.Compatibility != nil {
+		return p.validateCompatibility()
+	}
+	if !present(p.Variant.Model, p.Variant.Revision, p.Variant.Quantization,
+		p.Variant.Tokenizer, p.Variant.Template, p.Variant.Runtime, p.Variant.Configuration) {
+		return errors.New("incomplete model variant")
+	}
+	return p.Evidence.validate()
 }
 
 func (r Ref) valid() bool {

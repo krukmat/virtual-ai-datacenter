@@ -34,7 +34,7 @@ func TestBatchResumeRequiresCurrentManifest(t *testing.T) {
 	if err := run(t.Context(), args, &output, transport); err != nil {
 		t.Fatal(err)
 	}
-	assertBatchReason(t, output.Bytes(), string(store.AdmissionAccreditation))
+	assertBatchReason(t, output.Bytes(), string(store.AdmissionAuthorization))
 
 	batch.Tasks[0].Manifest.Context.Objective = "changed content under the same identity"
 	writeBatchFixture(t, batchPath, batch)

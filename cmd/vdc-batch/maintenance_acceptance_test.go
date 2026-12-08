@@ -84,6 +84,15 @@ func (f maintenanceFixture) stage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	task := input.Tasks[0].Manifest.Task
+	lease, err := s.LookupLease(task, batchAttemptID(task))
+	if err != nil || lease.Profile != policy.Profiles[1].Ref || lease.Request.Model != "fixture-model" {
+		t.Fatalf("expected the first compatible model on the durable lease: %+v, %v", lease.Request, err)
+	}
+	approved, err := s.LookupProfile(task.ProjectID, lease.Profile)
+	if err != nil || approved.Compatibility == nil || approved.Variant != (profiles.Variant{}) || approved.Evidence.N != 0 {
+		t.Fatalf("expected the technical approval without accreditation: %v", err)
+	}
 	history, err := s.History(input.Tasks[0].Manifest.Task.ProjectID)
 	if err != nil {
 		t.Fatal(err)
@@ -105,7 +114,7 @@ func (f maintenanceFixture) stage(t *testing.T) {
 		}
 	}
 	maintenanceJSON(t, f.path("candidates.json"), third[:2])
-	t.Log("two native attempts in flight, exact replay recovered, both staged; unaccredited task rejected")
+	t.Log("compatible and accredited approvals dispatched, exact replay recovered, both staged; unauthorized task rejected")
 }
 
 func (f maintenanceFixture) inputs(t *testing.T) (batchInput, batchPolicy) {
@@ -124,7 +133,21 @@ func (f maintenanceFixture) inputs(t *testing.T) (batchInput, batchPolicy) {
 		Evidence: profiles.Evidence{Artifacts: []contracts.ArtifactRef{policyRef}, At: now.Add(-time.Hour), N: 2, K: 2},
 		Approval: profiles.Approval{ProjectID: "maintenance-example", Policy: policyRef, ApprovedBy: "fixture-owner", ApprovedAt: now.Add(-time.Minute), ExpiresAt: now.Add(time.Hour)},
 	}
-	policy.Profiles = []profiles.Profile{profile}
+	compatible := profile
+	compatible.Ref.ID = "fixture-go-compatibility"
+	compatible.Variant, compatible.Evidence = profiles.Variant{}, profiles.Evidence{}
+	option := profiles.CapabilityObservation{
+		Source: "fixture:capabilities", ObservedAt: profile.Approval.ApprovedAt,
+		ServiceID: policy.Origin, WorkerID: maintenanceWorker, Model: "fixture-model",
+		MaxContextTokens: 256, MaxOutputTokens: 64, SupportsChat: true, SupportsStrictSchema: true, Available: true,
+	}
+	later, unsupported := option, option
+	later.Model = "z-fixture-model"
+	unsupported.Model, unsupported.SupportsStrictSchema = "a-fixture-model", false
+	compatible.Compatibility = &profiles.Compatibility{
+		Account: policy.Account, Observations: []profiles.CapabilityObservation{later, unsupported, option},
+	}
+	policy.Profiles = []profiles.Profile{profile, compatible}
 	workflow := maintenanceGit(t, f.repository, "show", string(f.identity.Commit)+":"+validation.Workflow)
 	recipe := maintenanceRef(validation.Repository+"/"+validation.Workflow+"@"+string(f.identity.Commit), workflow)
 	var input batchInput
@@ -147,10 +170,14 @@ func (f maintenanceFixture) inputs(t *testing.T) (batchInput, batchPolicy) {
 		if name == "unapproved" {
 			continue
 		}
-		policy.Tasks = append(policy.Tasks, taskAuthorization{Task: identity, Profile: profile.Ref,
+		authorization := taskAuthorization{Task: identity, Profile: profile.Ref,
 			Request:          horde.Request{WorkerIDs: []string{maintenanceWorker}, MaxCompletionTokens: 64, MaxContextLength: 256, MaxKudos: 5, MaxPatchBytes: 2048},
 			AvailableWorkers: []string{maintenanceWorker}, InputTokens: 64, ContextMargin: 16,
-			DataRetention: time.Hour, ReplayRetention: time.Minute, LeaseDuration: 90 * time.Second})
+			DataRetention: time.Hour, ReplayRetention: time.Minute, LeaseDuration: 90 * time.Second}
+		if name == "contracts" {
+			authorization.Profile, authorization.PublicInput = compatible.Ref, true
+		}
+		policy.Tasks = append(policy.Tasks, authorization)
 		lines := strings.SplitN(string(maintenanceGit(t, f.repository, "show", string(f.identity.Commit)+":"+path)), "\n", 4)
 		patch := fmt.Sprintf("diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -1,3 +1,4 @@\n %s\n+// Maintenance acceptance fixture.\n %s\n %s\n", path, path, path, path, lines[0], lines[1], lines[2])
 		f.proposals[name] = contracts.PatchProposal{Patch: patch, Files: []string{path}}

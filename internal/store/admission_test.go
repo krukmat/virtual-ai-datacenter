@@ -81,13 +81,30 @@ func TestAdmissionRejectsBeforeTransport(t *testing.T) {
 		underlying error
 		state      contracts.RevisionState
 	}{
-		{name: "profile approval for different project", setup: func(f *admissionFixture) { f.profile.Approval.ProjectID = "other" }, reason: AdmissionAccreditation, underlying: profiles.ErrProfileNotFound},
-		{name: "different profile revision", mutate: func(_ *testing.T, f *admissionFixture) { f.evidence.Profile.Revision++ }, reason: AdmissionAccreditation, underlying: profiles.ErrProfileNotFound},
-		{name: "expired profile", setup: func(f *admissionFixture) { f.profile.Approval.ExpiresAt = leaseStart }, reason: AdmissionAccreditation, underlying: profiles.ErrProfileExpired},
-		{name: "effective revocation", mutate: func(t *testing.T, f *admissionFixture) { f.revoke(t, leaseStart) }, reason: AdmissionAccreditation, underlying: profiles.ErrProfileRevoked},
-		{name: "revocation inside lease", mutate: func(t *testing.T, f *admissionFixture) { f.revoke(t, leaseStart.Add(time.Minute)) }, reason: AdmissionAccreditation, underlying: profiles.ErrProfileRevoked},
-		{name: "same model different template", mutate: func(_ *testing.T, f *admissionFixture) { f.evidence.Variant.Template = "other" }, reason: AdmissionAccreditation, underlying: ErrLeaseIneligible},
-		{name: "class outside evidence", setup: func(f *admissionFixture) { f.manifest.Requirements.Class = "other" }, reason: AdmissionAccreditation, underlying: ErrLeaseIneligible},
+		{name: "profile approval for different project", setup: func(f *admissionFixture) { f.profile.Approval.ProjectID = "other" }, reason: AdmissionAuthorization, underlying: profiles.ErrProfileNotFound},
+		{name: "different profile revision", mutate: func(_ *testing.T, f *admissionFixture) { f.evidence.Profile.Revision++ }, reason: AdmissionAuthorization, underlying: profiles.ErrProfileNotFound},
+		{name: "expired compatibility", setup: func(f *admissionFixture) {
+			f.useCompatibility()
+			f.profile.Approval.ExpiresAt = leaseStart
+		}, reason: AdmissionAuthorization, underlying: profiles.ErrProfileExpired},
+		{name: "revoked compatibility", setup: (*admissionFixture).useCompatibility, mutate: func(t *testing.T, f *admissionFixture) { f.revoke(t, leaseStart) }, reason: AdmissionAuthorization, underlying: profiles.ErrProfileRevoked},
+		{name: "model not declared", setup: (*admissionFixture).useCompatibility, mutate: func(_ *testing.T, f *admissionFixture) { f.request.Model = "unlisted" }, reason: AdmissionCompatibility, underlying: ErrModelIncompatible},
+		{name: "strict schema unavailable", setup: func(f *admissionFixture) {
+			f.useCompatibility()
+			f.profile.Compatibility.Observations[0].SupportsStrictSchema = false
+		}, reason: AdmissionCompatibility, underlying: ErrModelIncompatible},
+		{name: "input lacks public authorization", setup: (*admissionFixture).useCompatibility, mutate: func(_ *testing.T, f *admissionFixture) { f.evidence.PublicInput = false }, reason: AdmissionAuthorization, underlying: ErrLeaseIneligible},
+		{name: "compatibility for another account", setup: func(f *admissionFixture) {
+			f.useCompatibility()
+			f.profile.Compatibility.Account = "other"
+		}, reason: AdmissionAuthorization, underlying: ErrLeaseIneligible},
+		{name: "protected test outside Go maintenance scope", setup: func(f *admissionFixture) {
+			f.useCompatibility()
+			f.manifest.ChangeScope.Allowed[0].Path = "internal/contracts/manifest_test.go"
+		}, reason: AdmissionAuthorization, underlying: ErrLeaseIneligible},
+		{name: "revocation inside lease", mutate: func(t *testing.T, f *admissionFixture) { f.revoke(t, leaseStart.Add(time.Minute)) }, reason: AdmissionAuthorization, underlying: profiles.ErrProfileRevoked},
+		{name: "same model different template", mutate: func(_ *testing.T, f *admissionFixture) { f.evidence.Variant.Template = "other" }, reason: AdmissionCompatibility, underlying: ErrLeaseIneligible},
+		{name: "class outside approval", setup: func(f *admissionFixture) { f.manifest.Requirements.Class = "other" }, reason: AdmissionAuthorization, underlying: ErrLeaseIneligible},
 		{name: "account outside perimeter", mutate: func(_ *testing.T, f *admissionFixture) { f.evidence.Destination.Account = "other" }, reason: AdmissionPerimeter, underlying: ErrLeaseIneligible},
 		{name: "worker only authorized by profile", setup: func(f *admissionFixture) {
 			f.manifest.Requirements.DataPolicy.Destinations[0].WorkerIDs = []string{"0dd00000-0000-0000-0000-000000000007"}
@@ -243,6 +260,25 @@ func (f *admissionFixture) pinSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.evidence.Snapshot = snapshot.Ref
+}
+
+func (f *admissionFixture) useCompatibility() {
+	f.manifest.Base.Repository = validation.GoRepository
+	f.manifest.Acceptance.Recipe.Location = validation.Repository + "/" + validation.Workflow + "@" + string(f.manifest.Base.Commit)
+	f.manifest.Acceptance.Environment = validation.GoEnvironment()
+	f.manifest.Acceptance.Checks = validation.GoChecks()
+	f.manifest.ChangeScope.Allowed[0].Path = "internal/contracts/manifest.go"
+	f.profile.Variant, f.evidence.Variant = profiles.Variant{}, profiles.Variant{}
+	f.profile.Evidence = profiles.Evidence{}
+	f.profile.Compatibility = &profiles.Compatibility{
+		Account: f.evidence.Destination.Account,
+		Observations: []profiles.CapabilityObservation{{
+			Source: "fixture", ObservedAt: f.profile.Approval.ApprovedAt,
+			ServiceID: f.evidence.Destination.Instance, WorkerID: f.request.WorkerIDs[0], Model: f.request.Model,
+			MaxContextTokens: 64, MaxOutputTokens: 16, SupportsChat: true, SupportsStrictSchema: true, Available: true,
+		}},
+	}
+	f.evidence.PublicInput = true
 }
 
 func (f *admissionFixture) revoke(t *testing.T, at time.Time) {

@@ -245,9 +245,9 @@ FODA: F: adaptador, grafo, perfiles, almacén y CI disponibles; D: integración 
 
 ## Replanificación vigente — backend especializado (2026-12-08)
 
-La [ruta crítica de especialización](SPECIALIZATION-ROADMAP.md) sustituye la secuencia restante anterior. Conservar código y contratos, concentrar la entrega en CP1-A (validación utilizable + A01/A02), CP1-B (interfaz de lote) en paralelo y CP2 (aceptación integrada). A03 multiparche diferida, no resuelta; integración a cargo del consumidor y su CI. CP3 mantiene los gates de activación y evaluación del valor. Histórico 17/21; nueva entrega 0/3, CP3 bloqueada. **NO_GO operativo.** No añadir orquestación generalista ni repetir investigación.
+La [ruta crítica de especialización](SPECIALIZATION-ROADMAP.md) sustituye la secuencia restante anterior. CP1-A, CP1-B y CP2 conservan su aceptación. [CP3-A](SPECIALIZATION-ROADMAP.md#aceptación-de-cp3-a-2026-12-08) verifica la admisión por compatibilidad para el mantenimiento público de bajo impacto. A03 multiparche queda diferida y la integración sigue a cargo del consumidor y su CI. **Desarrollo congelado. NO_GO operativo hasta CP3-B.**
 
-#### Checkpoint del issue #3 (2026-12-08)
+#### Checkpoint histórico anterior al ajuste CP3-A (2026-12-08)
 
 **Ficha de ejecución.** Clase `code`, tarea grande por la suite de aceptación, el gate de auditoría y la publicación. Cierre observable con A01–A03 verificados, PASS de W4.T4, aceptación distribuida de W5.T1 y evidencias publicadas en `main`. Estimación inicial de 2,16 millones de tokens medidos y 28 llamadas, basada en la mediana de la clase. Límite de tarea de 4,32 millones. Confianza global inicial registrada del 95 %. Ratificar la confianza estrictamente superior al 85 % para cada subtarea pendiente antes de iniciarla.
 

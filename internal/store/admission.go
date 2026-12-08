@@ -10,16 +10,19 @@ import (
 	"github.com/krukmat/virtual-ai-datacenter/internal/contracts"
 	"github.com/krukmat/virtual-ai-datacenter/internal/horde"
 	"github.com/krukmat/virtual-ai-datacenter/internal/profiles"
+	"github.com/krukmat/virtual-ai-datacenter/internal/validation"
 )
 
 // AdmissionEvidence is supplied by the trusted coordinator. The approved
-// variant and the snapshot reference identify the input token measurement.
-// Retention bounds describe the authorized destination and account.
+// variant and snapshot identify the token measurement for accredited work.
+// For compatibility, InputTokens bounds the snapshot across eligible models
+// and PublicInput confirms the operator authorized those exact inputs as public.
 type AdmissionEvidence struct {
 	PlanRevision     contracts.Revision
 	Snapshot         contracts.ArtifactRef
 	Profile          profiles.Ref
 	Variant          profiles.Variant
+	PublicInput      bool
 	Destination      horde.Destination
 	AvailableWorkers []string
 	InputTokens      uint64
@@ -34,7 +37,9 @@ type AdmissionReason string
 const (
 	AdmissionInvalidManifest AdmissionReason = "INVALID_MANIFEST"
 	AdmissionDependencies    AdmissionReason = "DEPENDENCY_UNAVAILABLE"
-	AdmissionAccreditation   AdmissionReason = "CAPABILITY_NOT_ACCREDITED"
+	AdmissionAccreditation   AdmissionReason = "CAPABILITY_NOT_ACCREDITED" // Historical journal entries.
+	AdmissionAuthorization   AdmissionReason = "PROFILE_NOT_AUTHORIZED"
+	AdmissionCompatibility   AdmissionReason = "MODEL_INCOMPATIBLE"
 	AdmissionPerimeter       AdmissionReason = "PROFILE_OR_DATA_POLICY"
 	AdmissionPreparedInput   AdmissionReason = "PREPARED_INPUT_MISMATCH"
 	AdmissionContextLimit    AdmissionReason = "CONTEXT_OR_OUTPUT_LIMIT"
@@ -44,8 +49,10 @@ const (
 	AdmissionBudget          AdmissionReason = "BUDGET_EXHAUSTED"
 )
 
+var ErrModelIncompatible = errors.New("no authorized model matches the requested capabilities")
+
 // AdmissionError exposes a stable rejection reason without including inputs or
-// request bodies. Its cause preserves the storage and accreditation error.
+// request bodies. Its cause preserves the storage or profile error.
 type AdmissionError struct {
 	Reason AdmissionReason
 	cause  error
@@ -60,7 +67,7 @@ func (r AdmissionReason) revisionState() contracts.RevisionState {
 		return contracts.Rejected
 	case AdmissionDependencies, AdmissionPoolUnavailable:
 		return contracts.Blocked
-	case AdmissionAccreditation, AdmissionPerimeter, AdmissionPreparedInput, AdmissionContextLimit, AdmissionTimeWindow:
+	case AdmissionAccreditation, AdmissionAuthorization, AdmissionCompatibility, AdmissionPerimeter, AdmissionPreparedInput, AdmissionContextLimit, AdmissionTimeWindow:
 		return contracts.Replan
 	case AdmissionDeadline, AdmissionBudget:
 		return contracts.Exhausted
@@ -91,25 +98,28 @@ func checkAdmission(project *projectState, record RevisionRecord, prepared horde
 	}
 	profile, err := project.activeProfile(manifest.Task.ProjectID, evidence.Profile, now)
 	if err != nil {
-		return &AdmissionError{AdmissionAccreditation, err}
+		return &AdmissionError{AdmissionAuthorization, err}
 	}
-	if !profileCovers(profile.Scope, manifest.Requirements) || profile.Variant != evidence.Variant {
-		return &AdmissionError{AdmissionAccreditation, ErrLeaseIneligible}
+	if !profileCovers(profile.Scope, manifest.Requirements) {
+		return &AdmissionError{AdmissionAuthorization, ErrLeaseIneligible}
 	}
 	if expiresAt.After(now) {
 		if _, err := project.activeProfile(manifest.Task.ProjectID, evidence.Profile, expiresAt.Add(-time.Nanosecond)); err != nil {
-			return &AdmissionError{AdmissionAccreditation, err}
+			return &AdmissionError{AdmissionAuthorization, err}
 		}
 	}
 	if !authorizedDestination(profile, manifest.Requirements.DataPolicy, request, evidence) {
 		return &AdmissionError{AdmissionPerimeter, ErrLeaseIneligible}
 	}
 	messages, contextLimit := prepared.Context()
-	if evidence.Snapshot != snapshot.Ref || !slices.Equal(messages, snapshot.Messages) || request.Model != profile.Variant.Model {
+	if evidence.Snapshot != snapshot.Ref || !slices.Equal(messages, snapshot.Messages) {
 		return &AdmissionError{AdmissionPreparedInput, ErrLeaseIneligible}
 	}
 	if !fitsContext(profile.Limits, manifest.Requirements, request, contextLimit, evidence) || uint64(request.MaxPatchBytes) > manifest.ChangeScope.MaxBytes {
 		return &AdmissionError{AdmissionContextLimit, ErrLeaseIneligible}
+	}
+	if failure := checkModelAuthorization(profile, manifest, request, contextLimit, evidence); failure != nil {
+		return failure
 	}
 	if !includes(evidence.AvailableWorkers, request.WorkerIDs) {
 		return &AdmissionError{AdmissionPoolUnavailable, ErrLeaseIneligible}
@@ -128,9 +138,33 @@ func checkAdmission(project *projectState, record RevisionRecord, prepared horde
 	return nil
 }
 
+func checkModelAuthorization(profile profiles.Profile, manifest contracts.TaskManifest, request horde.PreparedMetadata, contextLimit int, evidence AdmissionEvidence) *AdmissionError {
+	if profile.Compatibility == nil {
+		if profile.Variant != evidence.Variant {
+			return &AdmissionError{AdmissionCompatibility, ErrLeaseIneligible}
+		}
+		if request.Model != profile.Variant.Model {
+			return &AdmissionError{AdmissionPreparedInput, ErrLeaseIneligible}
+		}
+		return nil
+	}
+	required := manifest.Requirements
+	if !evidence.PublicInput || required.Class != "code" || required.Impact != "low" ||
+		!slices.Equal(required.Languages, []string{"Go"}) || len(required.Tools) != 0 ||
+		!validation.AllowsGoMaintenance(manifest) || profile.Compatibility.Account != request.Destination.Account {
+		return &AdmissionError{AdmissionAuthorization, ErrLeaseIneligible}
+	}
+	models := profile.CompatibleModels(request.Destination.Instance, request.Destination.Account, request.WorkerIDs,
+		uint64(contextLimit), uint64(request.MaxCompletionTokens))
+	if !slices.Contains(models, request.Model) {
+		return &AdmissionError{AdmissionCompatibility, ErrModelIncompatible}
+	}
+	return nil
+}
+
 func profileCovers(scope profiles.Scope, required contracts.TaskRequirements) bool {
 	// Impact and difficulty are labels defined by the project policy. With no
-	// ordering in that policy contract, only an exact label is accredited.
+	// ordering in that policy contract, only an exact label is authorized.
 	return scope.Class == required.Class && scope.MaxImpact == required.Impact &&
 		scope.Difficulty == required.Difficulty && includes(scope.Languages, required.Languages) &&
 		includes(scope.Tools, required.Tools)

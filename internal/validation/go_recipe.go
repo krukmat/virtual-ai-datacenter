@@ -44,11 +44,27 @@ func CheckGoRequest(request Request) error {
 
 func checkGoRecipe(request Request) error {
 	if request.Composition != nil || request.Run.Attempt != "1" ||
-		request.Acceptance.Environment != GoEnvironment() || !slices.Equal(request.Acceptance.Checks, GoChecks()) ||
-		request.Acceptance.Recipe.Location != recipeLocation(request.Run) {
+		!matchesGoAcceptance(request.Acceptance, request.Run) {
 		return errors.New("unapproved Go recipe or execution identity")
 	}
 	return nil
+}
+
+func matchesGoAcceptance(criteria contracts.AcceptanceCriteria, run RunIdentity) bool {
+	return criteria.Environment == GoEnvironment() && slices.Equal(criteria.Checks, GoChecks()) &&
+		criteria.Recipe.Location == recipeLocation(run)
+}
+
+// AllowsGoMaintenance checks the manifest perimeter of the public Go workflow.
+// The isolated runner still verifies the actual patch and protected base tests.
+func AllowsGoMaintenance(manifest contracts.TaskManifest) bool {
+	run := RunIdentity{Repository: Repository, Workflow: Workflow, Commit: manifest.Base.Commit}
+	scope := manifest.ChangeScope
+	return manifest.Base.Repository == GoRepository && matchesGoAcceptance(manifest.Acceptance, run) &&
+		!scope.AllowDependencyChanges && len(scope.Allowed) > 0 &&
+		!slices.ContainsFunc(scope.Allowed, func(change contracts.AllowedChange) bool {
+			return !goMaintenanceFile(change.Path) || len(change.Operations) != 1 || change.Operations[0] != contracts.ModifyFile
+		})
 }
 
 func matchesGoRecipeBlob(ctx context.Context, repository string, request Request) bool {
@@ -63,6 +79,10 @@ func goPackageFile(name string) bool {
 		!strings.HasPrefix(path.Base(name), ".") && !strings.HasPrefix(path.Base(name), "_")
 }
 
+func goMaintenanceFile(name string) bool {
+	return goPackageFile(name) && !strings.HasSuffix(name, "_test.go")
+}
+
 func approvedGoEffect(diff []byte, declared []string, scope contracts.ChangeScope) bool {
 	entries := strings.Split(string(diff), "\x00")
 	if len(entries) != 2*len(declared)+1 || entries[len(entries)-1] != "" {
@@ -73,7 +93,7 @@ func approvedGoEffect(diff []byte, declared []string, scope contracts.ChangeScop
 		fields := strings.Fields(entries[i])
 		name := entries[i+1]
 		if len(fields) != 5 || fields[0] != ":100644" || fields[1] != "100644" || fields[4] != "M" ||
-			!goPackageFile(name) || strings.HasSuffix(name, "_test.go") || !slices.Contains(declared, name) || seen[name] ||
+			!goMaintenanceFile(name) || !slices.Contains(declared, name) || seen[name] ||
 			!slices.ContainsFunc(scope.Allowed, func(change contracts.AllowedChange) bool {
 				return change.Path == name && slices.Contains(change.Operations, contracts.ModifyFile)
 			}) {

@@ -241,9 +241,14 @@ func dispatchReceiptJSON() string { return `{"id":"` + testNative + `","kudos":1
 
 func dispatchCandidateJSON(t *testing.T) string {
 	t.Helper()
+	return dispatchCandidateForPath(t, "main.go")
+}
+
+func dispatchCandidateForPath(t *testing.T, path string) string {
+	t.Helper()
 	proposal, err := json.Marshal(map[string]any{
-		"patch": "diff --git a/main.go b/main.go\n--- a/main.go\n+++ b/main.go\n@@ -1 +1 @@\n-old\n+new\n",
-		"files": []string{"main.go"},
+		"patch": fmt.Sprintf("diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -1 +1 @@\n-old\n+new\n", path, path, path, path),
+		"files": []string{path},
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -103,5 +103,13 @@ func cloneProfile(profile Profile) Profile {
 	}
 	profile.Evidence.Artifacts = slices.Clone(profile.Evidence.Artifacts)
 	profile.Evidence.Exclusions = slices.Clone(profile.Evidence.Exclusions)
+	if profile.Compatibility != nil {
+		compatibility := *profile.Compatibility
+		compatibility.Observations = slices.Clone(compatibility.Observations)
+		for i := range compatibility.Observations {
+			compatibility.Observations[i].ObservedAt = compatibility.Observations[i].ObservedAt.UTC()
+		}
+		profile.Compatibility = &compatibility
+	}
 	return profile
 }
