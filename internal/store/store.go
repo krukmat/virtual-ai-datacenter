@@ -40,9 +40,11 @@ type storeState struct {
 }
 
 type projectState struct {
-	Events  map[contracts.EventID]EventRecord `json:"events"`
-	Tasks   map[contracts.TaskID]*taskState   `json:"tasks"`
-	History []HistoryEntry                    `json:"history"`
+	Events          map[contracts.EventID]EventRecord `json:"events"`
+	Tasks           map[contracts.TaskID]*taskState   `json:"tasks"`
+	History         []HistoryEntry                    `json:"history"`
+	ProfileRegistry *profileRegistryState             `json:"profile_registry,omitempty"`
+	Snapshots       *snapshotState                    `json:"snapshots,omitempty"`
 }
 
 type taskState struct {
@@ -137,8 +139,14 @@ func decodeState(payload []byte) (*storeState, error) {
 }
 
 func (i *leaseIndex) validProject(projectID contracts.ProjectID, project *projectState) bool {
-	if !validID(string(projectID)) || project == nil || len(project.Events) == 0 ||
-		project.Tasks == nil || len(project.History) == 0 {
+	if !validID(string(projectID)) || project == nil || project.Events == nil || project.Tasks == nil ||
+		!project.validProfileRegistry(projectID) {
+		return false
+	}
+	if len(project.Events) == 0 {
+		return len(project.Tasks) == 0 && len(project.History) == 0 && project.ProfileRegistry != nil && project.Snapshots == nil
+	}
+	if len(project.History) == 0 {
 		return false
 	}
 	for eventID, event := range project.Events {
@@ -151,13 +159,20 @@ func (i *leaseIndex) validProject(projectID contracts.ProjectID, project *projec
 			return false
 		}
 	}
+	if !project.validSnapshots(projectID) {
+		return false
+	}
 	history := make(map[string]*leaseHistory)
+	obsoleted := make(map[contracts.TaskRevision]bool)
 	for _, entry := range project.History {
 		if entry.ProjectID != projectID || entry.At.IsZero() || entry.At.Location() != time.UTC || !validID(entry.Actor) {
 			return false
 		}
 		if _, ok := project.Events[entry.EventID]; !ok {
 			return false
+		}
+		if entry.Cause == RevisionObsoleted {
+			obsoleted[contracts.TaskRevision{ProjectID: projectID, TaskID: entry.TaskID, Revision: entry.Revision}] = true
 		}
 		if entry.AttemptID != "" {
 			task := project.Tasks[entry.TaskID]
@@ -194,6 +209,10 @@ func (i *leaseIndex) validProject(projectID contracts.ProjectID, project *projec
 		}
 	}
 	for _, task := range project.Tasks {
+		current := task.Revisions[task.Current]
+		if current.State == contracts.Obsolete && !obsoleted[current.Manifest.Task] {
+			return false
+		}
 		for _, record := range task.Revisions {
 			for _, lease := range record.Attempts {
 				trace := history[lease.Identity.AttemptID]
@@ -207,7 +226,7 @@ func (i *leaseIndex) validProject(projectID contracts.ProjectID, project *projec
 }
 
 func (i *leaseIndex) validTask(projectID contracts.ProjectID, taskID contracts.TaskID, task *taskState, events map[contracts.EventID]EventRecord) bool {
-	if task == nil || task.Current == 0 || task.Revisions[task.Current].State == "" || task.Revisions[task.Current].State == contracts.Obsolete {
+	if task == nil || task.Current == 0 || task.Revisions[task.Current].State == "" {
 		return false
 	}
 	for ordinal, record := range task.Revisions {

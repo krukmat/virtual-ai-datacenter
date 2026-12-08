@@ -149,15 +149,13 @@ func (s *Store) RecordRevision(manifest contracts.TaskManifest, actor string) (R
 				return false
 			}
 			previous := task.Revisions[task.Current]
-			if previous.State == contracts.InProgress {
-				if !validLeaseActor(actor) {
-					outcome = ErrInvalidInput
-					return false
-				}
-				retireLease(project, &previous, RevisionObsoleted, now, actor)
-			} else {
-				previous.State = contracts.Obsolete
-				project.History = append(project.History, revisionEntry(previous, RevisionObsoleted, now, actor))
+			if err := project.invalidateDependents(previous, now, actor); err != nil {
+				outcome = err
+				return false
+			}
+			if err := project.obsoleteRevision(&previous, now, actor); err != nil {
+				outcome = err
+				return false
 			}
 			task.Revisions[task.Current] = previous
 		}
@@ -171,6 +169,21 @@ func (s *Store) RecordRevision(manifest contracts.TaskManifest, actor string) (R
 		return RevisionRecord{}, err
 	}
 	return result, outcome
+}
+
+func (p *projectState) obsoleteRevision(record *RevisionRecord, now time.Time, actor string) error {
+	switch record.State {
+	case contracts.InProgress:
+		if !validLeaseActor(actor) {
+			return ErrInvalidInput
+		}
+		retireLease(p, record, RevisionObsoleted, now, actor)
+	case contracts.Obsolete:
+	default:
+		record.State = contracts.Obsolete
+		p.History = append(p.History, revisionEntry(*record, RevisionObsoleted, now, actor))
+	}
+	return nil
 }
 
 func validManifestIdentity(manifest contracts.TaskManifest) bool {

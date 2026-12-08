@@ -118,3 +118,16 @@ Pasaron `GOTOOLCHAIN=local GOPROXY=off go test -race -count=1 -timeout=90s ./...
 La reserva fija el coste mediante los topes de salida y kudos de la preparación Horde. Cada intento consume también una unidad del máximo de intentos de la revisión. El límite de crédito de esta ruta usa la unidad `kudos`. El cierre conserva el débito completo. Una revisión LISTA necesita una referencia de snapshot y perfil y el destino y workers fijados internamente. La validación de la pertenencia y la vigencia del perfil sigue en admisión. La comprobación de vigencia confirma el estado local bajo el bloqueo y los consumidores controlarán el plazo para los efectos remotos.
 
 La oleada 5 tiene dos líneas elegibles, W2.T3-B y W3.T2-B. El registro durable reutilizará la comprobación por referencia de `profiles.Registry`. Snapshots reutilizará el grafo puro y la invalidación local de concesiones. Las operaciones de cada línea pueden desarrollarse con archivos disjuntos cuando haya presupuesto. Los cambios al esquema y a la validación del almacén se integrarán en serie. **NO_GO operativo.**
+
+## Resultado de la oleada 5 — perfiles y snapshots
+
+Oleada 5 `██ 2/2` · Proyecto `████████████░░░░░░░░░ 12/21`. Base `fc06d289`, Go 1.26.5, Darwin ARM64 y APFS local.
+
+| Línea | Confianza previa | Evidencia del gate |
+| --- | --- | --- |
+| W2.T3-B | 91 % | Aprobación por proyecto y revisión exacta, alta antes del primer evento, reapertura, conflicto, copia independiente y revocación en su instante efectivo. [Pruebas del registro](../../internal/store/profile_registry_test.go) |
+| W3.T2-B | 90 % | Reapertura, copia de mensajes e inputs, salidas aceptadas con contrato fijado, deduplicación, exclusión por plan e invalidación transitiva con retiro de concesiones. [Pruebas de snapshots](../../internal/store/snapshots_test.go) |
+
+Los dos registros se leen dentro de la misma transacción después de reabrir el almacén. Pasaron `GOTOOLCHAIN=local GOPROXY=off go test -race -count=1 -timeout=90s ./...`, build, vet, verificación de módulos, formato y comprobaciones de Git.
+
+W3.T3 queda elegible. Su transacción debe comprobar el vínculo del perfil acreditado, el snapshot de la versión del plan y el cuerpo exacto de la solicitud preparada, con cero envíos ante un rechazo. **NO_GO operativo.**

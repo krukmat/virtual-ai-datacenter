@@ -55,7 +55,7 @@ func (i *leaseIndex) validRevisionLeases(record RevisionRecord) bool {
 	switch record.State {
 	case contracts.Received:
 		return record.Admission == nil && len(record.Attempts) == 0
-	case contracts.Ready, contracts.InProgress, contracts.Validating, contracts.Canceled, contracts.Replan, contracts.Exhausted:
+	case contracts.Ready, contracts.InProgress, contracts.Validating, contracts.Accepted, contracts.Canceled, contracts.Replan, contracts.Exhausted:
 		if record.Admission == nil {
 			return false
 		}
@@ -92,6 +92,8 @@ func (i *leaseIndex) validRevisionLeases(record RevisionRecord) bool {
 		return record.Admission.Profile == previous.Profile && record.Admission.matches(previous.Request)
 	}
 	switch record.State {
+	case contracts.Accepted:
+		return previous != nil && previous.EndedBy == LeaseCompleted
 	case contracts.Validating, contracts.Canceled, contracts.Replan, contracts.Exhausted:
 		return previous != nil
 	default:
@@ -136,8 +138,12 @@ func (h *leaseHistory) observe(entry HistoryEntry, record RevisionRecord, lease 
 			(entry.Cause == LeaseCompleted && !h.bound) {
 			return false
 		}
-		if record.latestLease().Identity == lease.Identity && record.State != contracts.Obsolete && record.State != contracts.Ready &&
-			record.State != closedRevisionState(entry.Cause, record.Manifest.Budget.Deadline, entry.At) {
+		closedState := closedRevisionState(entry.Cause, record.Manifest.Budget.Deadline, entry.At)
+		if entry.Cause == LeaseCompleted && record.State == contracts.Accepted {
+			closedState = contracts.Accepted
+		}
+		if record.latestLease().Identity == lease.Identity && record.State != contracts.Obsolete &&
+			record.State != contracts.Ready && record.State != closedState {
 			return false
 		}
 		h.closed = true
