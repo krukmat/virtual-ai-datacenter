@@ -180,7 +180,7 @@ El almacén confirma una sola referencia por revisión vigente y guarda los info
 
 Auditoría estática completada; **NEEDS_CHANGES**, cierre 0/1 y correcciones 0/3. Proyecto 17/21, W4 3/4. [Informe de auditoría](W4-T4-INDEPENDENT-AUDIT.md). A01 incompatibilidad entre ExpectedResult y la receta certificada; A02 reserva y correlación de validación antes del efecto CI; A03 derivación del árbol compuesto y PASS atestado del nuevo contrato. Reapertura focal de W4.T4 con Codex para correcciones y ChatGPT para cierre independiente. No se amplía el alcance. W5.T1 bloqueada hasta superar el gate. **NO_GO operativo.**
 
-## Replanificación orientada a utilidad — 2026-12-08
+## Replanificación orientada a utilidad — 2026-12-08 (HISTÓRICA, SIN VIGENCIA)
 
 Se modifica la secuencia de trabajo restante, no los resultados históricos ni la política de seguridad. Prioridad: un consumidor de desarrollo de software capaz de utilizar VDC para entregar cambios verificables, con ventaja potencial frente a Codex/Claude directos o AI Horde sin coordinación. No desarrollar mecanismos genéricos sin necesidad identificada. La auditoría W4.T4 sigue abierta; sus hallazgos no se declaran resueltos ni se da por certificado el alcance original.
 
@@ -194,7 +194,7 @@ A02 no se elimina como garantía: se reduce a una única reserva y ejecución ma
 
 FODA: F: adaptador, almacén y CI existentes reutilizables; D: utilidad y elegibilidad de perfiles no acreditadas; O: evitar inversión innecesaria y resolver un cambio ordinario con menor esfuerzo total; A: sobreingeniería, retrabajo y disponibilidad de workers insuficiente. GO para replanificación y revisión de valor; NO_GO para activación o desarrollo adicional sin caso útil y confianza >85 %. Progreso histórico sin cambio: 17/21 (81,0 %), W4 3/4. R1–R3 no se contabilizan como tareas adicionales ni como cierres. Issue #3 se actualiza al nuevo orden.
 
-## Resultado de R1 — NO_GO
+## Resultado de R1 — NO_GO (HISTÓRICO, DECISIÓN SUPERADA)
 
 8 de diciembre de 2026 · Base VDC `b59e13070b96712d7fae889517f44989150895f1` · [Encargo](https://github.com/krukmat/virtual-ai-datacenter/issues/3).
 
@@ -219,3 +219,26 @@ El criterio económico es reducir el coste total por cambio integrado, a igual c
 Presupuesto de R1: revisión documental en esta sesión, 0 intentos de inferencia, 0 kudos y 0 ejecuciones adicionales de CI. Sin presupuesto operativo aprobado para el cambio. W4.T4 sigue en `NEEDS_CHANGES` y la activación en `NO_GO`. Solo corresponde reconsiderar la inversión si un consumidor aporta trabajo ordinario con ahorro plausible y evidencia previa de elegibilidad.
 
 **Ficha R1.** Clase `research`, tarea pequeña. Cierre observable: decisión sustentada sobre un cambio vigente, comparación, presupuesto y evidencia previa, publicada en `main`. Estimación de 980 000 tokens acumulados y 19 llamadas, con tope de 1 960 000 tokens. Confianza documental del 95 % basada en la comprobación del roadmap y del alcance publicable. La incógnita principal era la elegibilidad operativa. Fuentes: replanificación, A01 y evidencia de acreditación, compatibilidad y CI enlazada arriba.
+
+## Replanificación definitiva — finalización del framework (2026-12-08)
+
+**Vigente. Sustituye R1–R3 y anula la decisión de archivar el proyecto derivada de R1.** Se conserva su evidencia documental como antecedente: la falta de acreditación de perfiles reales y de CI para un consumidor concreto bloquea activación, no desarrollo ni certificación funcional. R1 evaluó un cambio aislado de VDC frente a asistencia directa; no demuestra que la agregación de capacidad ociosa distribuida carezca de valor. No repetir esa evaluación. Se mantienen los contratos W1, la auditoría W4.T4 y el historial de 17/21 tareas cerradas.
+
+Objetivo: completar un **framework de desarrollo de software distribuido** que aproveche capacidad ociosa heterogénea vía la API nativa de AI Horde, coordine tareas independientes y dependientes, asigne trabajo según perfiles acreditados y permita integrar resultados verificados. El valor diferencial es agregar capacidad, paralelizar trabajo, especializar modelos y complementar los flujos existentes; no superar frontier models. No se reimplementan workers, matching, colas ni gestión de ociosidad de Horde. El framework no se restringe a un equipo o plataforma.
+
+### Única entrega de finalización funcional: W4.T4 + W5.T1
+
+| Trabajo | Responsable | Aceptación y dependencia |
+| --- | --- | --- |
+| A01 | Codex | Resolver incompatibilidad de ExpectedResult y SyntheticChecks, preservar bytes exactos y probar admisión con receta real. Confianza preliminar 97 %. |
+| A02 | Codex | Simplificar a una validación manual autorizada por candidato, con reserva durable previa al CI, correlación de run/intento, presupuesto y exclusión de duplicados. Sin servicio adicional ni reintentos automáticos; fallo o incertidumbre bloquean. Diseño 90 %, implementación NE hasta ratificación. |
+| A03 | Codex | Conservar composición multiparche, cotejar bytes, digests y orden de candidatos contra el árbol de composición sin conflictos, obtener PASS auténtico conjunto y rechazo del caso negativo. Reutilizar CI y receta existentes. Conflictos/merge externos. Diseño 91 %, implementación NE hasta ratificación. |
+| W5.T1 preparación | Codex | Preparar invocación reproducible del framework con las interfaces existentes mientras se corrigen las piezas independientes. No crear un producto consumidor, UI, servicio ni dependencias. Confianza NE hasta comprobar contratos y entorno. |
+| W4.T4 cierre | ChatGPT | Una revisión focal de A01–A03 y sus evidencias; no reabrir auditorías ya cerradas sin defectos identificados. Gate previo a W5.T1. |
+| W5.T1 aceptación | Codex + ChatGPT | Probar el flujo integrado ordinario: dos tareas independientes simultáneamente en curso, una dependiente que espera ambas salidas aceptadas, perfiles diferenciados de prueba cuando corresponda, recuperación, validación autenticada, publicación única y composición. Transporte controlado y CI sintético autorizado ya existente. Distinguir resultados de pruebas de capacidad/ociosidad reales. Documentar la invocación y el consumo de resultados. |
+
+Un único encargo de implementación, dos gates consecutivos. Paralelizar piezas independientes con propiedad exclusiva y serializar cambios compartidos. No hacer otra evaluación de mercado, investigación, piloto, PoC o benchmark. No abrir tareas con confianza <=85 % o NE; replantearlas de forma autónoma y verificar la confianza antes de ejecutar. No esperar aprobaciones intermedias.
+
+W5.T2 permanece separado: perfil real acreditado, pool/ociosidad y perímetro autorizados, receta, presupuesto y autorización expresa de activación. W5.T3 evaluará con trabajo ordinario autorizado la capacidad ociosa aprovechada, concurrencia útil, cambios integrados, calidad, plazo, costes y coordinación. Las alternativas existentes son complementos o referencias cuando proceda, no un gate de superioridad frente a modelos frontier. No realizar tráfico real sin autorización. No contabilizar nuevos cierres sin evidencias.
+
+FODA: F: adaptador, grafo, perfiles, almacén y CI disponibles; D: integración funcional distribuida pendiente; O: agregar capacidad heterogénea y complementar el desarrollo asistido existente; A: sobreingeniería, escasez de perfiles y coste de coordinación. **GO para finalizar W4.T4/W5.T1; NO_GO operativo hasta W5.T2.** Progreso histórico 17/21 (81,0 %), W4 3/4, W5 0/3. No se añaden tareas R1–R3 al denominador.

@@ -1,6 +1,6 @@
 # virtual-ai-datacenter
 
-Virtual AI Datacenter (VDC) coordina propuestas de parche para un proyecto. La integración prevista usa la API nativa de AI Horde para inferencia y el CI del proyecto para verificar los candidatos.
+Virtual AI Datacenter (VDC) es un framework de desarrollo de software distribuido que coordina unidades de trabajo sobre capacidad ociosa de nodos heterogéneos. Reutiliza la API nativa de AI Horde para distribuir inferencia y el CI del proyecto para validar candidatos. Coordina dependencias, perfiles autorizados, recuperación y publicación verificable. El proyecto conserva la integración y el merge. Los modelos frontier pueden complementar el flujo.
 
 ## Estructura
 
